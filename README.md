@@ -9,7 +9,7 @@
 - **三档视图切换** — 2D（墨卡托）/ 倾斜（2.5D 俯仰）/ 球体（真地球，可旋转到背面）
 - **天地图底图** — 卫星影像、矢量底图、地形晕渲、地名注记，栅格底图在球体投影下同样出图
 - **图层开关** — 晕渲 / 注记 / 3D 地形（栅格 DEM 驱动真实高程）
-- **天地图服务面板** — 搜索、路线（驾车 / 公交）、行政区划、静态地图导出四个页签
+- **天地图服务面板** — 搜索、路线（驾车 / 步行 / 公交）、行政区划、静态地图导出四个页签
 - **地图点击逆地理编码** — 点地图任意位置弹出地址气泡
 - **自动回退** — 天地图域名白名单未配置时自动切到 Esri World Imagery，界面给出明确提示，地图不会白屏
 - **URL 参数直达** — `?view=globe`、`?basemap=vector` 可直接进入指定视图，方便分享
@@ -62,9 +62,11 @@ cp .env.local.example .env.local
 
    | 环境 | 需要加入的域名 |
    |------|---------------|
-   | 本地开发 | `localhost`、`127.0.0.1` |
+   | 本地开发 | `127.0.0.1`、`localhost`（两个都要加，二者是不同的域名） |
    | Vercel 预览 | `*.vercel.app`（或逐个添加预览域名） |
    | Vercel 生产 | 你的生产域名，如 `jc-map.vercel.app` |
+
+   > 天地图的白名单是**精确匹配**的：`localhost` 和 `127.0.0.1` 是两个不同的条目，只加其中一个会导致另一个访问方式被拒。本地开发建议直接访问 `http://127.0.0.1:3000`。
 
 3. key 放在两处：
    - 本地 `.env.local`（已在 `.gitignore` 中，不会入库）
@@ -82,13 +84,30 @@ cp .env.local.example .env.local
 | 搜索服务 v2.0 | `/v2/search` | 「搜索」页签，普通搜索 → 地名搜索 → 地理编码三级兜底 |
 | 地理编码 | `/geocoder?ds=` | 地址 → 坐标，用于搜索兜底与路线端点解析 |
 | 逆地理编码 | `/geocoder?type=geocode` | 点击地图 → 地址气泡 |
-| 驾车服务 | `/drive?type=search` | 「路线」页签驾车规划（**返回 XML**，已单独解析） |
-| 公交服务 | `/transit?type=busline` | 「路线」页签公交换乘规划 |
+| 驾车服务 | `/drive?type=search` | 「路线」页签驾车规划（**返回 XML**，已单独解析），策略可选最快 / 最短 / 避开高速 |
+| 步行路线 | `/drive?type=search`（`style=3`） | 「路线」页签步行规划，与驾车共用 `/drive` |
+| 公交服务 | `/transit?type=busline` | 「路线」页签公交换乘规划（⚠️ 天地图该服务目前常年 504，见下方说明） |
 | 行政区划服务 | `/v2/administrative` | 「行政」页签查询并绘制轮廓（**返回 WKT**，已转 GeoJSON） |
 | 静态地图服务 | `/staticimage` | 「导出」页签按当前视野生成 PNG |
 | 三维地形服务 | `mapservice/swdx` | ⚠️ 仅提供 Cesium 插件接口，MapLibre 无法消费；改用 **Terrarium 栅格 DEM + `map.setTerrain()`** 实现 3D 地形 |
 | 三维地名服务 | `mapservice/GetTiles` | ⚠️ 同样是 Cesium 专用接口；改用天地图 **矢量/影像注记图层 + 搜索 POI 名称** 替代 |
 | 公交服务（线路详情） | `/transit?type=busline&postStr={"uuid":...}` | 暂未接入，可按需扩展 |
+
+### 已知问题：公交服务不可用
+
+实测天地图的公交规划接口 `/transit?type=busline` **在服务端就不可用** —— 无论传什么参数（正确的、驼峰的、故意传错的），响应都是 CloudWAF 的 `504 Gateway Time-out`（有的是等满 60 秒后返回，有的直接超时）。这是天地图服务侧的问题，不是本项目的调用方式问题。
+
+本项目的处理：给该请求设 25 秒超时，并把 504 翻译成「天地图该服务当前不可用（服务端网关超时 504）。可稍后重试，或改用驾车 / 步行路线规划」。**驾车与步行规划实测稳定可用**（`/drive` 返回正常 XML）。
+
+### 天地图接口的返回格式坑
+
+| 接口 | 坑 |
+|------|-----|
+| `/drive` | 返回 **XML**（不是 JSON）。主折线在 `<routelatlon>`，`<distance>` 单位是 **公里**，`<duration>` 单位是 **秒**，`<simple>` 里每段的 `<streetDistance>` 才是 **米** |
+| `/geocoder?ds=` | `location.lon` / `location.lat` 是**字符串**，需转 number 才能喂给 MapLibre |
+| `/v2/administrative` | `boundary` 是 **WKT**（`MULTIPOLYGON(((...)))`），不是 GeoJSON |
+| `/v2/search` | `poi.poiType` 是**字符串** `"101"`，不是数字 |
+| `/geocoder?type=geocode` | 距离字段是 `*_distance`（文档里的 `*_distince` 是笔误）；直辖市场景下 `city` 可能为空，需用 `province` / `county` 兜底 |
 
 接口细节见 `doc/天地图-api.md`。
 

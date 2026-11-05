@@ -58,8 +58,8 @@ export interface SearchPoi {
   address?: string;
   /** 坐标 "x,y" */
   lonlat: string;
-  /** 101 POI、102 公交站点 */
-  poiType?: 101 | 102;
+  /** 101 POI、102 公交站点（天地图实际返回的是字符串 "101"） */
+  poiType?: number | string;
   ename?: string;
   province?: string;
   city?: string;
@@ -122,14 +122,20 @@ export interface ReverseGeoCodingResult {
     formatted_address?: string;
     addressComponent?: {
       address?: string;
-      address_distince?: number;
+      /** 注意：天地图实际字段名是 address_distance（文档里的 distince 是笔误） */
+      address_distance?: number;
       address_position?: string;
+      /** 直辖市等场景下 city 可能为空，需要用 province / county 兜底 */
       city?: string;
+      province?: string;
+      county?: string;
+      nation?: string;
+      town?: string;
       poi?: string;
-      poi_distince?: number;
+      poi_distance?: number;
       poi_position?: string;
       road?: string;
-      road_distince?: number;
+      road_distance?: number;
     };
     location?: { lon: string; lat: string };
   };
@@ -184,21 +190,79 @@ export interface DrivePostStr {
   style?: "0" | "1" | "2" | "3";
 }
 
-/** 驾车响应（官方未给出完整结构，这里按可容忍的形状定义） */
+/**
+ * 驾车规划的一个转向步骤
+ *
+ * 对应 XML 里 `<routes>` 下的 `<item>`
+ */
+export interface DriveStep {
+  /** item 的 id */
+  id?: string;
+  /** 文字指引，如「沿东直门桥走40米并向西直行到东直门内大街/簋街」 */
+  guide?: string;
+  /** 当前道路名 */
+  streetName?: string;
+  /** 下一道路名 */
+  nextStreetName?: string;
+  /** 路侧标志物 */
+  signage?: string;
+  /** 是否收费 */
+  tollStatus?: string;
+  /** 转向点坐标 "lng,lat" */
+  turnLatLon?: string;
+}
+
+/**
+ * 驾车规划的简化路段
+ *
+ * 对应 XML 里 `<simple>` 下的 `<item>`
+ */
+export interface DriveSegment {
+  /** 经过的道路名，逗号分隔 */
+  streetNames?: string;
+  /** 该路段坐标串 "lng,lat;lng,lat" */
+  streetLatLon?: string;
+  /** 该路段长度（**米**） */
+  distance?: number;
+  /** 路段序号 */
+  segmentNumber?: number;
+}
+
+/**
+ * 驾车规划结果
+ *
+ * 字段与天地图返回的 XML 一一对应（实测结构）：
+ * ```xml
+ * <result orig='..' mid='' dest='..'>
+ *   <parameters>…</parameters>
+ *   <routes count='11' time='0.0'>
+ *     <item id='0'><strguide/><streetName/><turnlatlon/></item>  ← 转向步骤
+ *   </routes>
+ *   <simple>
+ *     <item id='0'><streetNames/><streetLatLon/><streetDistance/></item> ← 简化路段
+ *   </simple>
+ *   <distance>7.5</distance>        ← 公里
+ *   <duration>542.0</duration>      ← 秒
+ *   <routelatlon>lng,lat;lng,lat;…</routelatlon>
+ * </result>
+ * ```
+ */
 export interface DriveResult {
   resultCode?: number;
-  /** 路线总里程（米） */
+  /** 路线总里程（**公里**，天地图 XML 的 distance 单位是 km） */
   distance?: number;
-  /** 预计耗时（秒） */
-  time?: number;
-  /** 路线坐标串 "lng,lat;lng,lat" */
+  /** 预计耗时（**秒**） */
+  duration?: number;
+  /** 路线坐标串 "lng,lat;lng,lat"（XML 的 routelatlon） */
   points?: string;
-  routes?: {
-    distance?: number;
-    time?: number;
-    points?: string;
-    [key: string]: unknown;
-  }[];
+  /** 转向步骤 */
+  steps?: DriveStep[];
+  /** 简化路段 */
+  segments?: DriveSegment[];
+  /** 起点 "lng,lat" */
+  orig?: string;
+  /** 终点 "lng,lat" */
+  dest?: string;
   [key: string]: unknown;
 }
 

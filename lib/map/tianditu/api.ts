@@ -19,6 +19,8 @@ import type {
   AdministrativeResult,
   DrivePostStr,
   DriveResult,
+  DriveSegment,
+  DriveStep,
   GeoCodingResult,
   ReverseGeoCodingResult,
   SearchPostStr,
@@ -67,6 +69,9 @@ interface TiandituErrorBody {
   resolve?: string;
 }
 
+/** 单次请求的默认超时（毫秒） */
+const DEFAULT_TIMEOUT_MS = 20_000;
+
 /**
  * 发起一次天地图请求，返回原始文本
  *
@@ -78,7 +83,8 @@ interface TiandituErrorBody {
  */
 async function requestText(
   path: string,
-  params: Record<string, string | number | undefined>
+  params: Record<string, string | number | undefined>,
+  options: { timeoutMs?: number } = {}
 ): Promise<string> {
   if (!hasTiandituKey) {
     throw new TiandituError("未配置 NEXT_PUBLIC_TIANDITU_KEY，无法调用天地图服务");
@@ -93,9 +99,16 @@ async function requestText(
   let text: string;
   let payload: TiandituErrorBody | null = null;
 
+  const controller = new AbortController();
+  const timeout = setTimeout(
+    () => controller.abort(),
+    options.timeoutMs ?? DEFAULT_TIMEOUT_MS
+  );
+
   try {
     const response = await fetch(url.toString(), {
       headers: { Accept: "application/json, text/xml, */*" },
+      signal: controller.signal,
     });
     text = await response.text();
     try {
@@ -105,6 +118,13 @@ async function requestText(
     }
 
     if (!response.ok) {
+      // 天地图部分服务（目前实测是公交规划）会被 CloudWAF 网关直接超时，
+      // 返回 504 HTML，这类情况要给出可操作的提示而不是裸 HTTP 码。
+      if (response.status === 504) {
+        throw new TiandituError(
+          "天地图该服务当前不可用（服务端网关超时 504）。可稍后重试，或改用驾车 / 步行路线规划"
+        );
+      }
       const code = payload?.code;
       throw new TiandituError(
         ERROR_HINTS[code ?? 0] ??
@@ -115,9 +135,18 @@ async function requestText(
     }
   } catch (err) {
     if (err instanceof TiandituError) throw err;
+    if (err instanceof DOMException && err.name === "AbortError") {
+      throw new TiandituError(
+        `天地图请求超时（${Math.round(
+          (options.timeoutMs ?? DEFAULT_TIMEOUT_MS) / 1000
+        )} 秒）`
+      );
+    }
     throw new TiandituError(
       err instanceof Error ? err.message : "天地图网络请求失败",
     );
+  } finally {
+    clearTimeout(timeout);
   }
 
   // 业务错误：HTTP 200 但响应体带错误码
@@ -134,9 +163,10 @@ async function requestText(
 /** 发起一次天地图请求并按 JSON 解析 */
 async function request<T>(
   path: string,
-  params: Record<string, string | number | undefined>
+  params: Record<string, string | number | undefined>,
+  options: { timeoutMs?: number } = {}
 ): Promise<T> {
-  const text = await requestText(path, params);
+  const text = await requestText(path, params, options);
   try {
     return JSON.parse(text) as T;
   } catch {
@@ -260,62 +290,140 @@ function xmlAttr(xml: string, name: string): string | undefined {
   return match ? match[1] : undefined;
 }
 
+/** 取出 XML 块的直接子节点文本（用于 <item> 这类容器） */
+function xmlItemBlocks(block: string): string[] {
+  return block.match(/<item\b[^>]*>[\s\S]*?<\/item>/gi) ?? [];
+}
+
+/** 取出 XML 块本身（不含子节点内容） */
+function xmlBlock(xml: string, tag: string): string | undefined {
+  const match = new RegExp(`<${tag}\\b[^>]*>([\\s\\S]*?)<\\/${tag}>`, "i").exec(xml);
+  return match ? match[1] : undefined;
+}
+
 /**
  * 解析驾车规划返回的 XML
  *
- * 结构大致如下（字段可能随版本略有差异，这里做容错处理）：
+ * 实测结构（天地图 /drive?type=search）：
  * ```xml
- * <result orig='..' mid='..' dest='..'>
- *   <parameters>...</parameters>
- *   <routes>
- *     <route>
- *       <distance>1234</distance>
- *       <time>300</time>
- *       <points>116.35,39.92;116.36,39.91</points>
- *     </route>
+ * <result orig='116.35,39.92' mid='' dest='116.39,39.90'>
+ *   <parameters>…</parameters>
+ *   <routes count='11' time='0.0'>
+ *     <item id='0'>
+ *       <strguide>从阜成门内大街向西出发,…</strguide>
+ *       <signage/><streetName>阜成门内大街</streetName>
+ *       <nextStreetName/><tollStatus>0</tollStatus>
+ *       <turnlatlon>116.35506,39.92249</turnlatlon>
+ *     </item>
  *   </routes>
+ *   <simple>
+ *     <item id='0'>
+ *       <streetNames/><lastStreetName/><linkStreetName/>
+ *       <streetLatLon>116.35506,39.92249;…</streetLatLon>
+ *       <streetDistance>31.0</streetDistance><segmentNumber>0</segmentNumber>
+ *     </item>
+ *   </simple>
+ *   <distance>7.5</distance>          ← 公里
+ *   <duration>542.0</duration>        ← 秒
+ *   <routelatlon>116.35506,39.92277;…</routelatlon>
+ *   <mapinfo><center/><scale/></mapinfo>
  * </result>
  * ```
+ *
+ * 单位是容易踩的坑：`<distance>` 是**公里**，`<duration>` 是**秒**，
+ * 而 `<simple>` 里每个路段的 `<streetDistance>` 是**米**。
  */
 export function parseDriveXml(xml: string): DriveResult {
-  const routeBlocks = xml.match(/<route\b[\s\S]*?<\/route>/gi) ?? [];
-  const blocks = routeBlocks.length > 0 ? routeBlocks : [xml];
+  const result: DriveResult = {};
 
-  const routes: NonNullable<DriveResult["routes"]> = [];
+  const orig = xmlAttr(xml, "orig");
+  const dest = xmlAttr(xml, "dest");
+  if (orig) result.orig = orig;
+  if (dest) result.dest = dest;
 
-  for (const block of blocks) {
-    const pointsText = xmlTagText(block, "points") ?? xmlAttr(block, "points");
-    if (!pointsText) continue;
+  // 路线主折线
+  const points = xmlTagText(xml, "routelatlon");
+  if (points) result.points = points;
 
-    const distanceRaw = xmlTagText(block, "distance") ?? xmlAttr(block, "distance");
-    const timeRaw = xmlTagText(block, "time") ?? xmlAttr(block, "time");
+  // 总里程（公里）与总耗时（秒）
+  const distanceRaw = xmlTagText(xml, "distance");
+  const distance = distanceRaw ? Number(distanceRaw) : NaN;
+  if (Number.isFinite(distance)) result.distance = distance;
 
-    const distance = distanceRaw ? Number(distanceRaw) : NaN;
-    const time = timeRaw ? Number(timeRaw) : NaN;
+  const durationRaw = xmlTagText(xml, "duration");
+  const duration = durationRaw ? Number(durationRaw) : NaN;
+  if (Number.isFinite(duration)) result.duration = duration;
 
-    routes.push({
-      points: pointsText,
-      distance: Number.isFinite(distance) ? distance : undefined,
-      time: Number.isFinite(time) ? time : undefined,
-    });
+  // <routes> 下的 item 是转向步骤
+  const routesBlock = xmlBlock(xml, "routes");
+  if (routesBlock) {
+    const steps: DriveStep[] = [];
+    for (const item of xmlItemBlocks(routesBlock)) {
+      steps.push({
+        id: xmlAttr(item, "id"),
+        guide: xmlTagText(item, "strguide"),
+        streetName: xmlTagText(item, "streetName"),
+        nextStreetName: xmlTagText(item, "nextStreetName"),
+        signage: xmlTagText(item, "signage"),
+        tollStatus: xmlTagText(item, "tollStatus"),
+        turnLatLon: xmlTagText(item, "turnlatlon"),
+      });
+    }
+    if (steps.length > 0) result.steps = steps;
   }
 
-  const first = routes[0];
-  return {
-    resultCode: routes.length > 0 ? 0 : 1,
-    distance: first?.distance,
-    time: first?.time,
-    points: first?.points,
-    routes,
-  };
+  // <simple> 下的 item 是简化路段
+  const simpleBlock = xmlBlock(xml, "simple");
+  if (simpleBlock) {
+    const segments: DriveSegment[] = [];
+    for (const item of xmlItemBlocks(simpleBlock)) {
+      const streetDistanceRaw = xmlTagText(item, "streetDistance");
+      const streetDistance = streetDistanceRaw ? Number(streetDistanceRaw) : NaN;
+      const segmentNumberRaw = xmlTagText(item, "segmentNumber");
+      const segmentNumber = segmentNumberRaw ? Number(segmentNumberRaw) : NaN;
+
+      segments.push({
+        streetNames: xmlTagText(item, "streetNames"),
+        streetLatLon: xmlTagText(item, "streetLatLon"),
+        distance: Number.isFinite(streetDistance) ? streetDistance : undefined,
+        segmentNumber: Number.isFinite(segmentNumber) ? segmentNumber : undefined,
+      });
+    }
+    if (segments.length > 0) result.segments = segments;
+  }
+
+  // 有坐标串才算规划成功
+  result.resultCode = result.points ? 0 : 1;
+
+  return result;
 }
 
-/** 公交路线规划 */
-export function planTransit(params: TransitPostStr): Promise<TransitResult> {
-  return request<TransitResult>("/transit", {
-    type: "busline",
-    postStr: JSON.stringify(params),
-  });
+/**
+ * 公交路线规划
+ *
+ * 注意：天地图的公交服务目前很不稳定（实测常年 CloudWAF 504），
+ * 所以给一个较短的超时，并把超时 / 504 转成人话提示。
+ */
+export async function planTransit(
+  params: TransitPostStr
+): Promise<TransitResult> {
+  try {
+    return await request<TransitResult>(
+      "/transit",
+      {
+        type: "busline",
+        postStr: JSON.stringify(params),
+      },
+      { timeoutMs: 20_000 }
+    );
+  } catch (err) {
+    if (err instanceof TiandituError && err.message.includes("超时")) {
+      throw new TiandituError(
+        "天地图公交服务当前不可用（请求超时）。可稍后重试，或改用驾车 / 步行路线规划"
+      );
+    }
+    throw err;
+  }
 }
 
 /* ============================================================
@@ -387,59 +495,39 @@ export function parseSpaceCoordinateString(
 }
 
 /**
- * 从驾车响应中提取路线坐标
+ * 从驾车 / 步行响应中提取路线
  *
- * 天地图未公开完整响应结构，因此按常见字段名依次尝试，
- * 找不到时再对整个响应做一次坐标串扫描。
+ * 注意单位：天地图 XML 的 `<distance>` 是**公里**，`<duration>` 是**秒**。
  */
 export function extractDrivingPath(result: DriveResult): {
   points: [number, number][];
-  distance?: number;
-  time?: number;
+  /** 总里程（公里） */
+  distanceKm?: number;
+  /** 总耗时（秒） */
+  durationSec?: number;
+  /** 转向步骤 */
+  steps: DriveStep[];
+  /** 简化路段 */
+  segments: DriveSegment[];
 } {
-  const routes = result.routes ?? [];
-  for (const route of routes) {
-    const points = parseCoordinateString(route.points);
-    if (points.length > 1) {
-      return { points, distance: route.distance, time: route.time };
+  let points = parseCoordinateString(result.points);
+
+  // 主折线缺失时，用简化路段的坐标串按顺序拼起来
+  if (points.length < 2) {
+    const merged: [number, number][] = [];
+    for (const segment of result.segments ?? []) {
+      merged.push(...parseCoordinateString(segment.streetLatLon));
     }
+    points = merged;
   }
 
-  // 兜底：在顶层找坐标串
-  const direct = parseCoordinateString(
-    typeof result.points === "string" ? result.points : undefined
-  );
-  if (direct.length > 1) {
-    return { points: direct, distance: result.distance, time: result.time };
-  }
-
-  // 最后兜底：递归扫描任意长字符串
-  // （要求至少 4 个点，避免把返回体里的其它数字误当成坐标）
-  const scanned = findCoordinateString(result);
-  if (scanned.length >= 4) {
-    return { points: scanned, distance: result.distance, time: result.time };
-  }
-
-  return { points: [], distance: result.distance, time: result.time };
-}
-
-/** 在任意对象里递归寻找形如 "lng,lat;lng,lat" 的长坐标串 */
-function findCoordinateString(value: unknown): [number, number][] {
-  if (typeof value === "string") {
-    const points = parseCoordinateString(value);
-    if (points.length > 1) return points;
-  } else if (Array.isArray(value)) {
-    for (const item of value) {
-      const found = findCoordinateString(item);
-      if (found.length > 1) return found;
-    }
-  } else if (value && typeof value === "object") {
-    for (const item of Object.values(value)) {
-      const found = findCoordinateString(item);
-      if (found.length > 1) return found;
-    }
-  }
-  return [];
+  return {
+    points,
+    distanceKm: result.distance,
+    durationSec: result.duration,
+    steps: result.steps ?? [],
+    segments: result.segments ?? [],
+  };
 }
 
 /**

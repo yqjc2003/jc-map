@@ -47,10 +47,22 @@ function escapeHtml(text: string): string {
     .replace(/"/g, "&quot;");
 }
 
-/** 距离格式化（米 → 公里） */
+/** 距离格式化（米 → 公里），用于公交分段距离 */
 function formatDistance(meters?: number): string {
   if (!meters || !Number.isFinite(meters)) return "";
   return meters >= 1000 ? `${(meters / 1000).toFixed(1)} km` : `${meters} m`;
+}
+
+/** 距离格式化（公里），天地图驾车 XML 的 distance 单位就是公里 */
+function formatKm(km?: number): string {
+  if (!km || !Number.isFinite(km)) return "";
+  return km >= 10 ? `${km.toFixed(0)} km` : `${km.toFixed(1)} km`;
+}
+
+/** 耗时格式化（秒 → 分钟） */
+function formatMinutes(seconds?: number): string {
+  if (!seconds || !Number.isFinite(seconds)) return "";
+  return `约 ${Math.max(1, Math.round(seconds / 60))} 分钟`;
 }
 
 /** 坐标串 "lng,lat" → 坐标 */
@@ -91,17 +103,25 @@ function fitToPoints(map: MapLibreMap, points: [number, number][]): void {
 function fitToGeoJSON(map: MapLibreMap, geo: unknown): void {
   const coordinates: number[] = [];
 
-  const walk = (value: unknown) => {
-    if (!Array.isArray(value)) return;
-    if (
-      value.length >= 2 &&
-      typeof value[0] === "number" &&
-      typeof value[1] === "number"
-    ) {
-      coordinates.push(value[0], value[1]);
+  // 注意：传进来的是 FeatureCollection（对象），不能只遍历数组，
+  // 否则会在第一层就 return 掉，视野永远不动。
+  const walk = (value: unknown): void => {
+    if (Array.isArray(value)) {
+      // [lng, lat] 是一个坐标点
+      if (
+        value.length >= 2 &&
+        typeof value[0] === "number" &&
+        typeof value[1] === "number"
+      ) {
+        coordinates.push(value[0], value[1]);
+        return;
+      }
+      value.forEach(walk);
       return;
     }
-    value.forEach(walk);
+    if (value && typeof value === "object") {
+      Object.values(value).forEach(walk);
+    }
   };
 
   walk(geo);
@@ -137,12 +157,16 @@ export function ServicePanel({ open, onClose }: ServicePanelProps) {
   const [results, setResults] = useState<SearchPoi[]>([]);
 
   /* ---------------- 路线 ---------------- */
-  const [routeMode, setRouteMode] = useState<"drive" | "transit">("drive");
+  const [routeMode, setRouteMode] = useState<"drive" | "walk" | "transit">("drive");
+  /** 驾车策略：0 最快、1 最短、2 避开高速 */
+  const [driveStyle, setDriveStyle] = useState<"0" | "1" | "2">("0");
   const [originText, setOriginText] = useState("");
   const [destinationText, setDestinationText] = useState("");
   const [origin, setOrigin] = useState<Endpoint | null>(null);
   const [destination, setDestination] = useState<Endpoint | null>(null);
   const [routeSummary, setRouteSummary] = useState<string[]>([]);
+  /** 驾车 / 步行的转向步骤 */
+  const [routeSteps, setRouteSteps] = useState<string[]>([]);
 
   /* ---------------- 行政区划 ---------------- */
   const [adminKeyword, setAdminKeyword] = useState("");
@@ -333,6 +357,7 @@ export function ServicePanel({ open, onClose }: ServicePanelProps) {
     setBusy(true);
     setError(null);
     setRouteSummary([]);
+    setRouteSteps([]);
 
     try {
       const from = await resolveEndpoint(originText, origin);
@@ -344,36 +369,7 @@ export function ServicePanel({ open, onClose }: ServicePanelProps) {
 
       ensureGeoLayers(map);
 
-      if (routeMode === "drive") {
-        const result = await tdt.planDriving({
-          orig: `${from.lon},${from.lat}`,
-          dest: `${to.lon},${to.lat}`,
-          style: "0",
-        });
-
-        const path = tdt.extractDrivingPath(result);
-        if (path.points.length < 2) {
-          setError(
-            result.resultCode
-              ? `驾车规划失败（resultCode=${result.resultCode}）`
-              : "未获取到驾车路线"
-          );
-          return;
-        }
-
-        setGeoData(
-          map,
-          GEO_SOURCE_IDS.route,
-          buildLineCollection([{ coordinates: path.points }])
-        );
-
-        const summary = ["驾车路线"];
-        if (path.distance) summary.push(formatDistance(path.distance));
-        if (path.time) summary.push(`约 ${Math.round(path.time / 60)} 分钟`);
-        setRouteSummary(summary);
-
-        fitToPoints(map, path.points);
-      } else {
+      if (routeMode === "transit") {
         const result = await tdt.planTransit({
           startposition: `${from.lon},${from.lat}`,
           endposition: `${to.lon},${to.lat}`,
@@ -400,6 +396,46 @@ export function ServicePanel({ open, onClose }: ServicePanelProps) {
         );
 
         fitToPoints(map, lines.flatMap((line) => line.points));
+      } else {
+        // 驾车 / 步行都走 /drive，style=3 即步行
+        const isWalk = routeMode === "walk";
+        const result = await tdt.planDriving({
+          orig: `${from.lon},${from.lat}`,
+          dest: `${to.lon},${to.lat}`,
+          style: isWalk ? "3" : driveStyle,
+        });
+
+        const path = tdt.extractDrivingPath(result);
+        if (path.points.length < 2) {
+          setError(
+            result.resultCode
+              ? `${isWalk ? "步行" : "驾车"}规划失败（resultCode=${result.resultCode}）`
+              : `未获取到${isWalk ? "步行" : "驾车"}路线`
+          );
+          return;
+        }
+
+        setGeoData(
+          map,
+          GEO_SOURCE_IDS.route,
+          buildLineCollection([{ coordinates: path.points }])
+        );
+
+        const summary = [isWalk ? "步行路线" : "驾车路线"];
+        const km = formatKm(path.distanceKm);
+        if (km) summary.push(km);
+        const minutes = formatMinutes(path.durationSec);
+        if (minutes) summary.push(minutes);
+        setRouteSummary(summary);
+
+        // 转向步骤（只保留有文字指引的）
+        setRouteSteps(
+          path.steps
+            .map((step) => step.guide?.trim())
+            .filter((guide): guide is string => Boolean(guide))
+        );
+
+        fitToPoints(map, path.points);
       }
 
       // 起终点一起标注
@@ -578,12 +614,41 @@ export function ServicePanel({ open, onClose }: ServicePanelProps) {
               </button>
               <button
                 type="button"
+                className={routeMode === "walk" ? "service-btn active" : "service-btn"}
+                onClick={() => setRouteMode("walk")}
+              >
+                步行
+              </button>
+              <button
+                type="button"
                 className={routeMode === "transit" ? "service-btn active" : "service-btn"}
                 onClick={() => setRouteMode("transit")}
               >
                 公交
               </button>
             </div>
+
+            {routeMode === "drive" && (
+              <div className="service-row">
+                <span className="service-hint">策略</span>
+                {(
+                  [
+                    ["0", "最快"],
+                    ["1", "最短"],
+                    ["2", "避开高速"],
+                  ] as ["0" | "1" | "2", string][]
+                ).map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    className={driveStyle === value ? "service-btn active" : "service-btn"}
+                    onClick={() => setDriveStyle(value)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
 
             <div className="service-endpoint">
               <div className="service-endpoint-head">
@@ -629,7 +694,11 @@ export function ServicePanel({ open, onClose }: ServicePanelProps) {
               disabled={busy}
               onClick={handlePlan}
             >
-              {routeMode === "drive" ? "规划驾车路线" : "规划公交线路"}
+              {routeMode === "drive"
+                ? "规划驾车路线"
+                : routeMode === "walk"
+                ? "规划步行路线"
+                : "规划公交线路"}
             </button>
 
             {routeSummary.length > 0 && (
@@ -640,6 +709,14 @@ export function ServicePanel({ open, onClose }: ServicePanelProps) {
                   </li>
                 ))}
               </ul>
+            )}
+
+            {routeSteps.length > 0 && (
+              <ol className="service-steps">
+                {routeSteps.map((guide, index) => (
+                  <li key={index}>{guide}</li>
+                ))}
+              </ol>
             )}
           </section>
         )}

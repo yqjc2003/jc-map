@@ -499,6 +499,44 @@ a {
   color: var(--text-muted);
 }
 
+/* 驾车 / 步行的转向步骤 */
+.service-steps {
+  list-style: none;
+  counter-reset: step;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 220px;
+  overflow-y: auto;
+  padding-left: 0.25rem;
+}
+
+.service-steps li {
+  counter-increment: step;
+  position: relative;
+  padding: 0.375rem 0.5rem 0.375rem 1.75rem;
+  background: var(--bg-surface);
+  border-radius: var(--radius-sm);
+  font-size: 0.75rem;
+  line-height: 1.5;
+  color: var(--text-dim);
+}
+
+.service-steps li::before {
+  content: counter(step);
+  position: absolute;
+  left: 0.5rem;
+  top: 0.375rem;
+  width: 1rem;
+  height: 1rem;
+  border-radius: 50%;
+  background: var(--bg-surface-hover);
+  color: var(--text-muted);
+  font-size: 0.625rem;
+  line-height: 1rem;
+  text-align: center;
+}
+
 .service-preview {
   display: flex;
   flex-direction: column;

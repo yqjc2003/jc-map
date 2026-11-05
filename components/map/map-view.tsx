@@ -165,8 +165,16 @@ export default function MapView({ children }: { children?: ReactNode }) {
               result.result?.addressComponent?.address ??
               "未知地址";
             const component = result.result?.addressComponent;
+            // 直辖市等场景下 city 可能为空，用 province / county 兜底并去重
+            const region = Array.from(
+              new Set(
+                [component?.province, component?.city, component?.county].filter(
+                  (part): part is string => Boolean(part)
+                )
+              )
+            ).join(" ");
             const detail = [
-              component?.city,
+              region,
               component?.poi ? `近 ${component.poi}` : undefined,
               component?.road ? `沿 ${component.road}` : undefined,
             ]

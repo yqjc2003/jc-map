@@ -2,16 +2,16 @@
   "name": "jc-map",
   "version": "0.1.0",
   "private": true,
-  "description": "基于 Next.js + Cesium.js 的中国地理数据融合可视化应用",
+  "description": "基于 Next.js + MapLibre GL JS 的地理数据可视化应用，支持 2D / 倾斜 / 球体三档投影",
   "scripts": {
-    "postinstall": "node scripts/copy-cesium-assets.js",
+    "postinstall": "node scripts/copy-maplibre-assets.js",
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
     "lint": "next lint"
   },
   "dependencies": {
-    "cesium": "^1.130.0",
+    "maplibre-gl": "^6.16.0",
     "next": "^15.0.0",
     "react": "^18.3.0",
     "react-dom": "^18.3.0"

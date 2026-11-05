@@ -1,213 +1,127 @@
 "use client";
 
 /**
- * 主页面 - 综合可视化
+ * 主页面 - 地图视图
  *
- * 集成温度、台风、地震三大数据图层，
- * 提供图层开关、数据刷新、图例等交互功能。
- * 温度图层支持"点标注"和"热力图"两种显示模式。
- * 台风图层区分活跃/历史数据，默认隐藏历史台风。
+ * 只负责地图外壳：
+ * - MapLibre 地图（天地图底图）
+ * - 投影切换（2D / 倾斜 / 球体）
+ * - 底图切换（影像 / 矢量）
+ * - 图层开关（晕渲 / 注记 / 3D 地形）
+ * - 天地图服务面板（搜索 / 路线 / 行政 / 导出）
+ *
+ * 业务图层接入点：在 <MapView> 内作为 children 挂载，
+ * 通过 useMap() 拿到 map 实例后调用 map.addSource / map.addLayer。
  */
 
-import { useState, useEffect, useCallback, useMemo } from "react";
-import GlobeScene from "@/components/cesium/globe-scene";
-import { TemperatureLayer } from "@/components/cesium/layers/temperature-layer";
-import { TemperatureHeatmapLayer } from "@/components/cesium/layers/temperature-heatmap-layer";
-import { TyphoonLayer } from "@/components/cesium/layers/typhoon-layer";
-import { EarthquakeLayer } from "@/components/cesium/layers/earthquake-layer";
-import { ControlPanel } from "@/components/ui/control-panel";
-import { Legend } from "@/components/ui/legend";
-import { fetchRealtimeTemperatures } from "@/lib/api/temperature";
-import { fetchTyphoons } from "@/lib/api/typhoon";
-import { fetchEarthquakes } from "@/lib/api/earthquake";
-import type {
-  LayerState,
-  LayerType,
-  TemperaturePoint,
-  TyphoonRecord,
-  EarthquakeRecord,
-} from "@/lib/types";
+import { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
+import { ProjectionSwitch } from "@/components/map/projection-switch";
+import { BasemapSwitch, type BasemapKind } from "@/components/map/basemap-switch";
+import { LayerSwitch } from "@/components/map/layer-switch";
+import { ServicePanel } from "@/components/map/service-panel";
+import { useMap } from "@/components/map/map-context";
+import {
+  DEFAULT_PROJECTION_MODE,
+  PROJECTION_MODES,
+  type ProjectionMode,
+} from "@/lib/map/map-config";
+import { hasTiandituKey, MISSING_KEY_NOTICE } from "@/lib/map/basemaps";
 
-/** 温度显示模式 */
-type TempDisplayMode = "points" | "heatmap";
+const MapView = dynamic(() => import("@/components/map/map-view"), {
+  ssr: false,
+  loading: () => (
+    <div className="map-loading">
+      <div className="map-loading-spinner" />
+      <span>正在加载地图…</span>
+    </div>
+  ),
+});
 
-const DEFAULT_LAYERS: LayerState[] = [
-  { type: "temperature", enabled: true, label: "温度数据" },
-  { type: "typhoon", enabled: true, label: "台风路径" },
-  { type: "earthquake", enabled: true, label: "地震记录" },
-];
+/**
+ * 左下角状态条
+ *
+ * 渲染在 <MapView> 内部，因此可以读到 MapContext 里的提示信息
+ * （例如天地图域名白名单未配置时的回退提示）。
+ */
+function MapStatus({
+  mode,
+  basemap,
+  terrain,
+}: {
+  mode: ProjectionMode;
+  basemap: BasemapKind;
+  terrain: boolean;
+}) {
+  const { notice } = useMap();
+
+  return (
+    <div className="map-status">
+      <span>
+        {PROJECTION_MODES[mode].label} ·{" "}
+        {basemap === "imagery" ? "卫星影像" : "矢量"}
+        {terrain ? " · 3D 地形" : ""}
+      </span>
+      {!hasTiandituKey && (
+        <span className="map-status-warn">{MISSING_KEY_NOTICE}</span>
+      )}
+      {notice && <span className="map-status-warn">{notice}</span>}
+    </div>
+  );
+}
 
 export default function HomePage() {
-  const [layers, setLayers] = useState<LayerState[]>(DEFAULT_LAYERS);
-  const [tempData, setTempData] = useState<TemperaturePoint[]>([]);
-  const [typhoonData, setTyphoonData] = useState<TyphoonRecord[]>([]);
-  const [eqData, setEqData] = useState<EarthquakeRecord[]>([]);
-  const [dataLoading, setDataLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [tempMode, setTempMode] = useState<TempDisplayMode>("heatmap");
-  const [showHistoricalTyphoons, setShowHistoricalTyphoons] = useState(false);
-  const [showHistoricalEarthquakes, setShowHistoricalEarthquakes] = useState(false);
+  const [mode, setMode] = useState<ProjectionMode>(DEFAULT_PROJECTION_MODE);
+  const [basemap, setBasemap] = useState<BasemapKind>("imagery");
+  const [hillshade, setHillshade] = useState(false);
+  const [annotation, setAnnotation] = useState(true);
+  const [terrain, setTerrain] = useState(false);
+  const [panelOpen, setPanelOpen] = useState(false);
 
-  const loadAllData = useCallback(async () => {
-    const [temps, typhoons, earthquakes] = await Promise.all([
-      fetchRealtimeTemperatures(),
-      fetchTyphoons(),
-      fetchEarthquakes({ minMagnitude: 3.0 }),
-    ]);
-    setTempData(temps);
-    setTyphoonData(typhoons);
-    setEqData(earthquakes);
-  }, []);
-
+  // 支持用 URL 参数直接进入指定视图，方便分享：
+  //   ?view=2d|tilt|globe    &basemap=imagery|vector
   useEffect(() => {
-    loadAllData()
-      .catch(console.error)
-      .finally(() => setDataLoading(false));
-  }, [loadAllData]);
+    const params = new URLSearchParams(window.location.search);
+    const view = params.get("view");
+    const base = params.get("basemap");
 
-  const handleToggle = useCallback((type: LayerType) => {
-    setLayers((prev) =>
-      prev.map((l) => (l.type === type ? { ...l, enabled: !l.enabled } : l))
-    );
-  }, []);
-
-  const handleRefresh = useCallback(async () => {
-    setRefreshing(true);
-    try {
-      await loadAllData();
-    } finally {
-      setRefreshing(false);
+    if (view && view in PROJECTION_MODES) {
+      setMode(view as ProjectionMode);
     }
-  }, [loadAllData]);
-
-  const tempEnabled = layers.find((l) => l.type === "temperature")?.enabled;
-  const typhoonEnabled = layers.find((l) => l.type === "typhoon")?.enabled;
-  const eqEnabled = layers.find((l) => l.type === "earthquake")?.enabled;
-
-  // 统计活跃/历史台风数量
-  const activeTyphoonCount = useMemo(
-    () => typhoonData.filter((t) => t.active).length,
-    [typhoonData]
-  );
-  const historicalTyphoonCount = typhoonData.length - activeTyphoonCount;
-
-  // 统计近期/历史地震数量（7 天为界）
-  const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
-  const recentEqCount = useMemo(
-    () =>
-      eqData.filter(
-        (e) => Date.now() - new Date(e.time).getTime() <= SEVEN_DAYS_MS
-      ).length,
-    [eqData]
-  );
-  const historicalEqCount = eqData.length - recentEqCount;
+    if (base === "imagery" || base === "vector") {
+      setBasemap(base);
+    }
+  }, []);
 
   return (
     <main className="page-main">
-      <GlobeScene>
-        {tempEnabled && tempMode === "points" && (
-          <TemperatureLayer data={tempData} />
-        )}
-        {tempEnabled && tempMode === "heatmap" && (
-          <TemperatureHeatmapLayer data={tempData} opacity={0.6} />
-        )}
-        {typhoonEnabled && (
-          <TyphoonLayer
-            data={typhoonData}
-            showHistorical={showHistoricalTyphoons}
+      <MapView>
+        <div className="map-toolbar">
+          <ProjectionSwitch mode={mode} onChange={setMode} />
+          <BasemapSwitch value={basemap} onChange={setBasemap} />
+          <LayerSwitch
+            hillshade={hillshade}
+            onHillshadeChange={setHillshade}
+            annotation={annotation}
+            onAnnotationChange={setAnnotation}
+            terrain={terrain}
+            onTerrainChange={setTerrain}
           />
-        )}
-        {eqEnabled && (
-          <EarthquakeLayer
-            data={eqData}
-            showHistorical={showHistoricalEarthquakes}
-          />
-        )}
-      </GlobeScene>
-
-      <ControlPanel
-        layers={layers}
-        onToggle={handleToggle}
-        onRefresh={handleRefresh}
-        refreshing={refreshing}
-        layerExtras={
-          {
-            ...(typhoonEnabled && {
-              typhoon: (
-                <label className="layer-sub-toggle">
-                  <input
-                    type="checkbox"
-                    checked={showHistoricalTyphoons}
-                    onChange={(e) =>
-                      setShowHistoricalTyphoons(e.target.checked)
-                    }
-                  />
-                  <span>显示历史台风</span>
-                  {historicalTyphoonCount > 0 && (
-                    <span className="layer-sub-count">
-                      ({historicalTyphoonCount})
-                    </span>
-                  )}
-                </label>
-              ),
-            }),
-            ...(eqEnabled && {
-              earthquake: (
-                <label className="layer-sub-toggle">
-                  <input
-                    type="checkbox"
-                    checked={showHistoricalEarthquakes}
-                    onChange={(e) =>
-                      setShowHistoricalEarthquakes(e.target.checked)
-                    }
-                  />
-                  <span>显示历史地震</span>
-                  {historicalEqCount > 0 && (
-                    <span className="layer-sub-count">
-                      ({historicalEqCount})
-                    </span>
-                  )}
-                </label>
-              ),
-            }),
-          }
-        }
-      />
-
-      {/* 温度显示模式切换 */}
-      {tempEnabled && (
-        <div className="temp-mode-switch">
-          <button
-            className={`temp-mode-btn ${tempMode === "heatmap" ? "active" : ""}`}
-            onClick={() => setTempMode("heatmap")}
-          >
-            热力图
-          </button>
-          <button
-            className={`temp-mode-btn ${tempMode === "points" ? "active" : ""}`}
-            onClick={() => setTempMode("points")}
-          >
-            点标注
-          </button>
+          <div className="switch-group">
+            <button
+              type="button"
+              className={panelOpen ? "switch-btn active" : "switch-btn"}
+              onClick={() => setPanelOpen((v) => !v)}
+            >
+              天地图服务
+            </button>
+          </div>
         </div>
-      )}
 
-      <Legend layers={layers} />
+        <ServicePanel open={panelOpen} onClose={() => setPanelOpen(false)} />
 
-      {dataLoading && (
-        <div className="data-loading">
-          正在加载温度、台风、地震数据…
-        </div>
-      )}
-
-      {!dataLoading && (
-        <div className="data-loading" style={{ opacity: 0.7 }}>
-          温度 {tempData.length} 城市 | 台风 活跃 {activeTyphoonCount}
-          {showHistoricalTyphoons && ` / 历史 ${historicalTyphoonCount}`} |
-          地震 近期 {recentEqCount}
-          {showHistoricalEarthquakes && ` / 历史 ${historicalEqCount}`}
-        </div>
-      )}
+        <MapStatus mode={mode} basemap={basemap} terrain={terrain} />
+      </MapView>
     </main>
   );
 }

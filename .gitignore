@@ -10,8 +10,8 @@
 # production
 /build
 
-# cesium assets (由 postinstall 脚本自动拷贝)
-/public/cesium
+# maplibre worker assets (由 postinstall 脚本自动拷贝)
+/public/maplibre
 
 # misc
 .DS_Store

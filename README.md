@@ -1,15 +1,18 @@
-# JC Map - 中国地理数据融合可视化
+# JC Map - 地理数据可视化
 
-基于 Next.js + Cesium.js 的三维地球可视化应用，融合中国范围内的温度、台风、地震等多维地理数据。
+基于 **Next.js + MapLibre GL JS** 的地理数据可视化应用。底图使用**天地图**（国内访问快、EPSG:3857 栅格、与球面投影完全兼容），支持 **2D / 倾斜 / 球体** 三档视图切换，并接入了天地图的搜索、地理编码、逆地理编码、驾车、公交、行政区划、静态地图等 Web 服务。
+
+> 本项目原先基于 Cesium.js，因硬编码的第三方影像 token 与 23MB 静态资源导致「地球加载不出来、影像看不到」，现已整体替换为 MapLibre GL JS（轻量、无第三方 token 依赖）。
 
 ## 功能概览
 
-- **三维地球可视化** — 基于 Cesium.js 的 WebGL 三维地球，默认聚焦中国区域
-- **温度数据** — 中国 36 个主要城市的实时/历史温度，彩色圆点标注
-- **台风路径** — 台风移动轨迹折线图，按强度等级着色，含观测点风速标注
-- **地震记录** — 中国区域地震点位，圆点大小映射震级，外圈颜色映射深度
-- **图层控制** — 可独立开关各数据图层，支持数据刷新
-- **数据表格** — 每类数据提供独立详情页面，支持服务端渲染
+- **三档视图切换** — 2D（墨卡托）/ 倾斜（2.5D 俯仰）/ 球体（真地球，可旋转到背面）
+- **天地图底图** — 卫星影像、矢量底图、地形晕渲、地名注记，栅格底图在球体投影下同样出图
+- **图层开关** — 晕渲 / 注记 / 3D 地形（栅格 DEM 驱动真实高程）
+- **天地图服务面板** — 搜索、路线（驾车 / 公交）、行政区划、静态地图导出四个页签
+- **地图点击逆地理编码** — 点地图任意位置弹出地址气泡
+- **自动回退** — 天地图域名白名单未配置时自动切到 Esri World Imagery，界面给出明确提示，地图不会白屏
+- **URL 参数直达** — `?view=globe`、`?basemap=vector` 可直接进入指定视图，方便分享
 
 ## 技术栈
 
@@ -17,13 +20,13 @@
 |------|------|------|
 | Next.js | 15.x | 应用框架（App Router） |
 | React | 18.x | UI 库 |
-| Cesium.js | 1.14x | 三维地球可视化引擎 |
+| MapLibre GL JS | 6.x | 地图渲染引擎（2D / 3D 球体） |
 | TypeScript | 5.x | 类型安全 |
 
 ## 快速开始
 
 ```bash
-# 安装依赖（会自动执行 postinstall 拷贝 Cesium 静态资源）
+# 安装依赖（会自动执行 postinstall 拷贝 MapLibre worker 到 public/）
 npm install
 
 # 启动开发服务器
@@ -38,87 +41,6 @@ npm run start
 
 开发服务器启动后访问 http://localhost:3000
 
-## 项目结构
-
-```
-jc-map/
-├── app/                          # Next.js App Router
-│   ├── layout.tsx                # 根布局（导航栏 + Cesium CSS）
-│   ├── page.tsx                  # 主页面（综合可视化）
-│   ├── globals.css               # 全局样式（深色主题）
-│   ├── earthquake/page.tsx       # 地震数据表格页（SSR）
-│   ├── temperature/page.tsx      # 温度数据表格页（SSR）
-│   ├── typhoon/page.tsx           # 台风数据表格页（SSR，动态渲染）
-│   └── api/                       # Next.js Route Handler（API 代理）
-│       └── typhoon/
-│           ├── list/route.ts      # 台风列表代理（NMC JSONP → JSON）
-│           └── detail/route.ts    # 台风详情代理（NMC JSONP → JSON）
-├── components/
-│   ├── cesium/
-│   │   ├── globe-scene.tsx        # 三维场景入口（dynamic ssr:false）
-│   │   ├── cesium-viewer.tsx      # Cesium Viewer 封装
-│   │   └── layers/
-│   │       ├── temperature-layer.tsx   # 温度图层
-│   │       ├── typhoon-layer.tsx        # 台风图层
-│   │       └── earthquake-layer.tsx     # 地震图层
-│   └── ui/
-│       ├── control-panel.tsx      # 图层控制面板
-│       ├── legend.tsx             # 颜色图例
-│       └── loading.tsx            # 加载指示器
-├── lib/
-│   ├── cesium-context.ts          # Cesium React Context
-│   ├── cesium-config.ts           # Cesium 配置常量
-│   ├── types/index.ts             # TypeScript 类型定义
-│   ├── utils.ts                   # 工具函数（颜色映射等）
-│   ├── data/china-cities.ts       # 中国主要城市坐标
-│   ├── nmc/                       # 中国气象局台风网数据层
-│   │   ├── nmc-config.ts          # NMC API 端点配置
-│   │   └── typhoon-parser.ts      # JSONP 剥离 + 格式转换
-│   └── api/
-│       ├── earthquake.ts          # 地震数据 API（USGS）
-│       ├── temperature.ts         # 温度数据 API（Open-Meteo）
-│       └── typhoon.ts             # 台风数据 API（NMC 真实数据）
-├── scripts/
-│   └── copy-cesium-assets.js     # Cesium 资源拷贝脚本
-├── public/cesium/                # Cesium 静态资源（自动生成，gitignore）
-├── types/
-│   └── global.d.ts                # 全局类型声明
-├── next.config.ts
-├── package.json
-├── tsconfig.json
-├── vercel.json
-└── .env.local.example
-```
-
-## 数据源
-
-| 数据类型 | 数据源 | 是否需要 Key | 说明 |
-|---------|--------|-------------|------|
-| 地震 | USGS FDSN API | 否 | 美国地质调查局，覆盖全球含中国区域 |
-| 温度 | Open-Meteo API | 否 | 免费天气 API，支持历史和实时数据 |
-| 台风 | 中国气象局台风网 (typhoon.nmc.cn) | 否 | 实时+历史台风路径数据，通过 Next.js API Route 代理 |
-
-### 台风数据架构
-
-台风数据来自中国气象局台风网 (typhoon.nmc.cn)，该数据源无公开 REST API，但网站内部使用 JSONP 接口。本项目通过 Next.js Route Handler 代理这些接口，剥离 JSONP 包裹后返回纯 JSON。
-
-**调用链路:**
-```
-前端/SSR → /api/typhoon/list → NMC list API (获取台风列表)
-前端/SSR → /api/typhoon/detail?id=xxx → NMC view API (获取单台风路径)
-```
-
-**相关文件:**
-- `lib/nmc/nmc-config.ts` — NMC API 端点配置
-- `lib/nmc/typhoon-parser.ts` — JSONP 剥离 + 数据格式转换
-- `app/api/typhoon/list/route.ts` — 台风列表代理路由
-- `app/api/typhoon/detail/route.ts` — 台风详情代理路由
-- `lib/api/typhoon.ts` — 数据获取层（列表 + 详情合并）
-
-**支持查询参数:**
-- `year` — 指定年份（不传则获取当前年份）
-- `activeOnly` — 仅返回活跃台风
-
 ## 配置
 
 ### 环境变量
@@ -131,64 +53,136 @@ cp .env.local.example .env.local
 
 | 变量 | 说明 | 是否必须 |
 |------|------|---------|
-| `NEXT_PUBLIC_CESIUM_ION_TOKEN` | Cesium Ion 访问令牌 | 否（用于高级地形/影像） |
+| `NEXT_PUBLIC_TIANDITU_KEY` | 天地图应用 token（浏览器端） | 否（不配则回退 Esri 影像） |
 
-> 不配置 Ion Token 时，应用使用 OpenStreetMap 作为底图，功能完全正常。
+### 申请天地图 token 与配置域名白名单
 
-### Cesium 资源处理
+1. 打开 <https://console.tianditu.gov.cn/> → 注册 → **开发者** → **创建新应用** → 申请 **浏览器端** token
+2. 在应用的 **域名白名单** 里加入所有会访问本应用的域名，**否则瓦片与 Web 服务都会返回 403（`301007 域名不匹配`）**：
 
-本项目采用「打包器无关」方案处理 Cesium 静态资源：
+   | 环境 | 需要加入的域名 |
+   |------|---------------|
+   | 本地开发 | `localhost`、`127.0.0.1` |
+   | Vercel 预览 | `*.vercel.app`（或逐个添加预览域名） |
+   | Vercel 生产 | 你的生产域名，如 `jc-map.vercel.app` |
 
-1. `npm install` 时自动执行 `scripts/copy-cesium-assets.js`
-2. 将 `node_modules/cesium/Build/Cesium` 拷贝到 `public/cesium`
-3. 运行时在客户端设置 `window.CESIUM_BASE_URL = "/cesium"`
+3. key 放在两处：
+   - 本地 `.env.local`（已在 `.gitignore` 中，不会入库）
+   - Vercel 项目 **Settings → Environment Variables** → `NEXT_PUBLIC_TIANDITU_KEY`
+
+> key 是浏览器端 key，**不要提交进代码仓库**。`NEXT_PUBLIC_*` 变量会被构建期内联进前端产物，这是天地图浏览器端 token 的正常用法。
+
+### 天地图服务接入情况
+
+账号开通的服务与本项目的实现方式：
+
+| 天地图服务 | 接口 | 本项目用法 |
+|-----------|------|-----------|
+| 瓦片服务 | `/{svc}_w/wmts` | 影像 `img` / 矢量 `vec` / 影像注记 `cia` / 矢量注记 `cva` / 地形晕渲 `ter` |
+| 搜索服务 v2.0 | `/v2/search` | 「搜索」页签，普通搜索 → 地名搜索 → 地理编码三级兜底 |
+| 地理编码 | `/geocoder?ds=` | 地址 → 坐标，用于搜索兜底与路线端点解析 |
+| 逆地理编码 | `/geocoder?type=geocode` | 点击地图 → 地址气泡 |
+| 驾车服务 | `/drive?type=search` | 「路线」页签驾车规划（**返回 XML**，已单独解析） |
+| 公交服务 | `/transit?type=busline` | 「路线」页签公交换乘规划 |
+| 行政区划服务 | `/v2/administrative` | 「行政」页签查询并绘制轮廓（**返回 WKT**，已转 GeoJSON） |
+| 静态地图服务 | `/staticimage` | 「导出」页签按当前视野生成 PNG |
+| 三维地形服务 | `mapservice/swdx` | ⚠️ 仅提供 Cesium 插件接口，MapLibre 无法消费；改用 **Terrarium 栅格 DEM + `map.setTerrain()`** 实现 3D 地形 |
+| 三维地名服务 | `mapservice/GetTiles` | ⚠️ 同样是 Cesium 专用接口；改用天地图 **矢量/影像注记图层 + 搜索 POI 名称** 替代 |
+| 公交服务（线路详情） | `/transit?type=busline&postStr={"uuid":...}` | 暂未接入，可按需扩展 |
+
+接口细节见 `doc/天地图-api.md`。
+
+> **坐标系提醒**：天地图各接口返回的经纬度是 **WGS84（CGCS2000）**，与 MapLibre 使用的坐标系一致，**不需要也不能**再做 GCJ02 ↔ WGS84 转换，否则会产生 50m~1km 的偏移。
+
+## 项目结构
+
+```
+jc-map/
+├── app/
+│   ├── layout.tsx                # 根布局（导航栏 + MapLibre CSS）
+│   ├── page.tsx                  # 主页面（视图/底图/图层切换 + 服务面板）
+│   └── globals.css               # 全局样式（深色主题）
+├── components/map/
+│   ├── map-view.tsx              # Map 实例创建、worker 注入、点击交互
+│   ├── map-context.ts            # MapContext + useMap()
+│   ├── projection-switch.tsx     # 2D / 倾斜 / 球体
+│   ├── basemap-switch.tsx        # 影像 / 矢量
+│   ├── layer-switch.tsx          # 晕渲 / 注记 / 3D 地形
+│   └── service-panel.tsx         # 天地图服务面板（搜索/路线/行政/导出）
+├── lib/map/
+│   ├── basemaps.ts               # 天地图 WMTS 源、Esri 回退、可用性探测
+│   ├── map-config.ts             # 默认视角、投影档位常量
+│   ├── layers.ts                 # 业务图层（点位/路线/行政区划）GeoJSON 工具
+│   ├── wkt.ts                    # WKT → GeoJSON（行政区划轮廓）
+│   └── tianditu/
+│       ├── api.ts                # 天地图 Web 服务客户端
+│       └── types.ts              # 接口类型定义
+├── scripts/
+│   └── copy-maplibre-assets.js   # postinstall 拷贝 MapLibre worker
+├── public/maplibre/              # MapLibre worker（自动生成，gitignore）
+├── doc/天地图-api.md              # 天地图 WEB 服务 API 参考资料
+├── next.config.ts
+├── package.json
+├── tsconfig.json
+└── .env.local.example
+```
+
+## MapLibre worker 处理
+
+MapLibre v6 是 ESM-only，**瓦片解码跑在独立 worker 文件**里。打包器会重写 `import.meta.url`，导致 worker URL 解析失败 → **地图空白且控制台不报错**。
+
+本项目沿用「打包器无关」方案：
+
+1. `npm install` 时自动执行 `scripts/copy-maplibre-assets.js`
+2. 把 `node_modules/maplibre-gl/dist/maplibre-gl-worker.mjs` 拷贝为 `public/maplibre/maplibre-gl-worker.js`
+   （改成 `.js` 是为了规避 Vercel 对 `.mjs` 的 MIME 处理差异）
+3. 运行时在创建 `Map` 之前调用 `setWorkerUrl("/maplibre/maplibre-gl-worker.js")`
 4. 不依赖 webpack/turbopack 配置，兼容所有打包器
+
+找不到 worker 文件时脚本会 `process.exit(1)` —— **宁可构建失败，也不要上线一个空白地图**。
 
 ## 部署到 Vercel
 
 1. 将代码推送到 GitHub/GitLab 仓库
 2. 在 Vercel 导入项目，框架自动识别为 Next.js
-3. 如有 Cesium Ion Token，在 Vercel 环境变量中配置 `NEXT_PUBLIC_CESIUM_ION_TOKEN`
-4. 部署即可，无需额外配置
+3. 在 Environment Variables 里配置 `NEXT_PUBLIC_TIANDITU_KEY`
+4. 部署（Vercel 构建时会自动执行 `npm install`，postinstall 脚本会拷贝 worker）
 
-> Vercel 构建时会自动执行 `npm install`，postinstall 脚本会拷贝 Cesium 资源。
+> 部署后记得回到天地图控制台，把 **Vercel 生产域名** 加进 key 的域名白名单。
 
 ## 开发说明
 
 ### 添加新图层
 
-1. 在 `lib/types/index.ts` 中定义数据类型
-2. 在 `lib/api/` 中创建数据获取函数
-3. 在 `components/cesium/layers/` 中创建图层组件
-4. 在 `app/page.tsx` 中引入并添加到图层开关
+1. 在 `lib/map/layers.ts` 中登记 source / layer id
+2. 用 `ensureGeoLayers(map)` 创建图层、`setGeoData(map, sourceId, geojson)` 写入数据
+3. 在 `components/map/` 下写组件，通过 `useMap()` 拿到 `map` 实例
+4. 把组件挂到 `app/page.tsx` 的 `<MapView>` 内部（children 位置）
 
 ### 图层组件模式
 
 ```tsx
 "use client";
-import { useEffect, useRef } from "react";
-import { useCesium } from "@/lib/cesium-context";
+import { useEffect } from "react";
+import { useMap } from "./map-context";
 
 export function MyLayer({ data }: { data: MyData[] }) {
-  const { viewer, Cesium } = useCesium();
-  const entityIds = useRef<string[]>([]);
+  const { map, ready } = useMap();
 
   useEffect(() => {
-    if (!viewer || !Cesium) return;
-    // 添加实体...
-    return () => {
-      // 清理实体...
-    };
-  }, [viewer, Cesium, data]);
+    if (!map || !ready) return;
+    // 添加 source / layer...
+  }, [map, ready, data]);
 
   return null;
 }
 ```
 
-### Cesium SSR 注意事项
+### MapLibre SSR 注意事项
 
-Cesium 依赖浏览器环境（`window`、`document`），不能在服务端渲染。本项目通过以下方式处理：
+MapLibre 依赖 WebGL，只能在浏览器端初始化：
 
-- `components/cesium/globe-scene.tsx` 使用 `next/dynamic` + `ssr: false`
-- `components/cesium/cesium-viewer.tsx` 在 `useEffect` 中动态 `import("cesium")`
-- 图层组件仅在 Viewer 加载完成后渲染
+- `components/map/map-view.tsx` 通过 `next/dynamic` + `ssr: false` 引入
+- `Map` 实例在 `useEffect` 中创建，卸载时 `map.remove()` 释放 WebGL 资源
+- `setWorkerUrl()` 必须在 `new Map()` **之前**调用
+- `map.setProjection()` 必须在 style `load` 事件之后调用

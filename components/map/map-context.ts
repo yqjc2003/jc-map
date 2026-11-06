@@ -31,6 +31,15 @@ export interface MapContextValue {
   setPicking: (target: PickingTarget | null) => void;
   /** 注册点选回调（组件卸载时传 null 注销） */
   onPick: (callback: PickCallback | null) => void;
+  /**
+   * 注册业务图层
+   *
+   * 点击命中这些图层时不再弹逆地理编码气泡 ——
+   * 否则业务面板自己弹的气泡会和地址气泡叠在一起。
+   */
+  registerInteractiveLayer: (layerId: string) => void;
+  /** 注销业务图层 */
+  unregisterInteractiveLayer: (layerId: string) => void;
 }
 
 const defaultValue: MapContextValue = {
@@ -41,6 +50,8 @@ const defaultValue: MapContextValue = {
   picking: null,
   setPicking: () => {},
   onPick: () => {},
+  registerInteractiveLayer: () => {},
+  unregisterInteractiveLayer: () => {},
 };
 
 export const MapContext = createContext<MapContextValue>(defaultValue);

@@ -7,17 +7,17 @@
  * - 投影模式（2D / 倾斜 / 球体）
  * - 底图（卫星影像 / 矢量）
  * - 图层（晕渲 / 注记 / 3D 地形）
- * - 面板入口（天地图服务 / 天气 / 台风）
+ * - 面板入口（天地图服务 / 天气 / 台风 / 限飞区）
  */
 
-import { CloudSun, MapPinned, Tornado } from "lucide-react";
+import { CloudSun, MapPinned, ShieldAlert, Tornado } from "lucide-react";
 import { ProjectionSwitch } from "./projection-switch";
 import { BasemapSwitch, type BasemapKind } from "./basemap-switch";
 import { LayerSwitch } from "./layer-switch";
 import type { ProjectionMode } from "@/lib/map/map-config";
 
 /** 可打开的面板 */
-export type PanelKind = "services" | "weather" | "typhoon";
+export type PanelKind = "services" | "weather" | "typhoon" | "nfz";
 
 interface ToolbarProps {
   /* 投影 */
@@ -99,6 +99,16 @@ export function Toolbar({
           aria-pressed={activePanel === "typhoon"}
         >
           <Tornado size={16} strokeWidth={1.75} />
+        </button>
+        <button
+          type="button"
+          className={activePanel === "nfz" ? "icon-btn active" : "icon-btn"}
+          onClick={() => toggle("nfz")}
+          title="限飞区查询"
+          aria-label="限飞区查询"
+          aria-pressed={activePanel === "nfz"}
+        >
+          <ShieldAlert size={16} strokeWidth={1.75} />
         </button>
       </div>
     </div>

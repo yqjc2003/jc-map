@@ -12,6 +12,8 @@
 - **天地图服务面板** — 搜索、路线（驾车 / 步行 / 公交）、行政区划、静态地图导出四个页签；搜索结果可一键清除，点击结果慢速飞行定位
 - **城市天气** — 按城市名检索（本地列表 + 天地图在线检索 + wttr.in 兜底），展示实况 + 3 日预报；选择记录缓存在浏览器 localStorage，**最多 5 个城市**
 - **台风路径** — 默认关闭；打开时调用中国气象局台风网接口，绘制路径线（按强度逐段着色）与观测点，可点选查看气压 / 风速
+- **限飞区查询** — 默认关闭；打开时调用大疆 FlySafe 地理围栏接口，按当前地图视野（或设备当前位置）检索**中国大陆**范围内的限飞区，按等级着色绘制到地图上，点击可看详情
+- **定位按钮** — 右下角一键定位到设备当前位置（浏览器 Geolocation），并在地图上打点
 - **地图点击逆地理编码** — 点地图任意位置弹出地址气泡
 - **自动回退** — 天地图域名白名单未配置时自动切到 Esri World Imagery，界面给出明确提示，地图不会白屏
 - **URL 参数直达** — `?view=globe`、`?basemap=vector` 可直接进入指定视图，方便分享
@@ -196,6 +198,72 @@ net::ERR_CONNECTION_CLOSED
 - **不动地图视角**：打开面板、点「重新查询」、点列表里的台风，都只切换画出来的路径，
   不会把用户从当前浏览的位置拽走（台风面板原本会自动 `fitBounds` 到台风路径上）
 
+## 限飞区查询（大疆 FlySafe）
+
+对应 DJI 官方的「飞行安全」查询页 <https://fly-safe.dji.com/nfz/nfz-query>。
+
+### 数据链路
+
+```
+前端面板 → /api/nfz?bounds=…  →  flysafe-api.dji.com/api/qep/geo/feedback/areas/in_rectangle
+```
+
+**必须走服务端代理**：上游只对 `https://fly-safe.dji.com` 返回 `Access-Control-Allow-Origin`，
+浏览器直连会被 CORS 拦掉；服务端转发没有这个限制（与 `app/api/wttr`、`app/api/typhoon/list` 同一套路）。
+
+### 上游的两个硬限制（代理层已兜住）
+
+1. **检索矩形的对角线不能超过约 1000km**，超过后上游直接返回
+   `{"code":1,…,"data":"search distance greater than 1000 km"}`。
+   代理层把矩形按中心等比缩到 900km 对角线以内，并在响应里回一个 `truncated` 标志，
+   面板据此提示「已按中心自动缩小范围」。
+   （上游返回的 `data.radius` 就是矩形对角线的一半，可以用来验证这个判断。）
+2. **矩形必须按「左上角 / 右下角」表达**：
+   `ltlat`=北、`ltlng`=西、`rblat`=南、`rblng`=东。
+
+### 只查中国大陆
+
+- 请求的矩形先与大陆范围（`73,17.5,135.5,53.6`）求交集；
+- 返回结果再按 `country === "CN"` 过滤一次 —— 矩形跨境时上游会把
+  港澳台、日韩、蒙古、越南的记录一起带回来。
+
+### 几何解析
+
+上游的 `shape` 有三种，含义（从实际数据归纳）：
+
+| shape | 含义 | 几何来源 |
+|-------|------|----------|
+| 0 | 圆形 | `lat` / `lng` / `radius`（米） |
+| 1 | 多边形 | `polygon_points`（`[[ring]]`，ring 为 `[lng, lat]` 序列，首尾闭合） |
+| 2 | 复合区 | 真实几何在 `sub_areas[]` 里，逐个子区按上面两种规则展开 |
+
+圆形按 72 段折线换算成多边形（周长误差 < 0.05%）。
+
+### 等级与配色
+
+`level` 取值与 DJI 官网图例一一对应（取自其前端代码，不是猜的）：
+
+| level | 名称 | 颜色 |
+|-------|------|------|
+| 0 | 警告区 | `#ffcc00` |
+| 1 | 授权区 | `#1088f2` |
+| 2 | 禁飞区 | `#de4329` |
+| 3 | 加强警告区 | `#ee8815` |
+| 7 | 管制限制区 | `#37c4db` |
+| 8 | 已批准区 | `#00be00` |
+| 10 | 特殊限高区 | `#377a26` |
+
+上游返回的 `color` 字段用的是同一套色值，可以直接拿来着色。
+面填充透明度按等级区分 —— 警告区动辄覆盖半个省，透明度给高了会把底图整片染色。
+
+### 交互
+
+- 打开面板自动按**当前地图视野**检索，地图上用虚线框标出本次实际检索的范围
+- 「按当前位置」按钮：拿设备坐标，以 50km 为半径检索，并把地图飞到该位置
+- 点击列表项 → 飞到该区域；点击地图上的多边形 → 弹出详情（等级 / 限高 / 有效期 / 地址）
+- 命中业务图层时**不再弹地址气泡**，避免两个气泡叠在一起
+  （`map-view.tsx` 里通过 `registerInteractiveLayer` 注册业务图层）
+
 ## 移动端适配
 
 - **面板改成底部抽屉**：窄屏下面板原本在左上角占满整行（`left:8 / right:8`），
@@ -204,6 +272,8 @@ net::ERR_CONNECTION_CLOSED
 - **输入框字号 16px**：iOS Safari 对小于 16px 的输入框会在聚焦时自动放大页面
 - **安全区**：`viewport-fit: cover` + `env(safe-area-inset-*)`，刘海屏 / home 指示条不再遮挡
 - **关掉毛玻璃**：窄屏下 `backdrop-filter: blur()` 在中低端手机上会明显拖慢滚动与地图交互
+- **定位按钮**：桌面端放在 MapLibre 版权控件上方；窄屏下底部抽屉会盖住这个位置，
+  所以抽屉底部留 44px，定位按钮浮在这块空白里，不会压住列表内容
 
 ## 天地图搜索范围（mapBound）裁剪
 
@@ -223,9 +293,10 @@ net::ERR_CONNECTION_CLOSED
 jc-map/
 ├── app/
 │   ├── layout.tsx                # 根布局（MapLibre CSS，无导航栏）
-│   ├── page.tsx                  # 主页面（图标工具栏 + 三种抽屉面板）
+│   ├── page.tsx                  # 主页面（图标工具栏 + 四种抽屉面板）
 │   ├── globals.css               # 全局样式（深色主题）
 │   └── api/
+│       ├── nfz/route.ts          # 大疆限飞区代理（CORS + 1000km 限制 + 大陆裁剪）
 │       ├── typhoon/               # 台风接口代理（剥离 JSONP）
 │       │   ├── list/route.ts
 │       │   └── detail/route.ts
@@ -239,24 +310,30 @@ jc-map/
 │   ├── layer-switch.tsx          # 晕渲 / 注记 / 3D 地形
 │   ├── service-panel.tsx         # 天地图服务面板（搜索/路线/行政/导出）
 │   ├── weather-panel.tsx         # 城市天气面板（检索 / 缓存 / 预报）
-│   └── typhoon-panel.tsx         # 台风路径面板
+│   ├── typhoon-panel.tsx         # 台风路径面板
+│   ├── nfz-panel.tsx             # 限飞区查询面板
+│   └── locate-button.tsx         # 右下角定位按钮
 ├── lib/
 │   ├── api/
 │   │   ├── weather.ts            # open-meteo 客户端 + WMO 天气码映射
 │   │   ├── wttr.ts               # wttr.in 客户端 + WWO→WMO 天气码折算
 │   │   ├── city-search.ts        # 城市在线检索（天地图 → wttr.in 兜底）
-│   │   └── typhoon.ts            # 台风列表 / 详情客户端
+│   │   ├── typhoon.ts            # 台风列表 / 详情客户端
+│   │   ├── nfz.ts                # 限飞区客户端（查询参数 + 响应类型）
+│   │   └── geolocation.ts        # 浏览器定位封装（错误码 → 中文提示）
 │   ├── data/china-cities.ts      # 主要城市坐标与检索
 │   ├── nmc/                      # 中国气象局台风网
 │   │   ├── nmc-config.ts         # 请求 URL / 超时 / 请求头
 │   │   ├── typhoon-parser.ts     # JSONP + 数组格式解析
 │   │   └── types.ts              # 台风类型与强度等级配色
+│   ├── nfz/types.ts              # 限飞区类型、等级配色、区域类型中文名
 │   ├── weather-cache.ts          # localStorage 城市列表（上限 5）与天气缓存
 │   └── map/
 │       ├── basemaps.ts           # 天地图 WMTS 源、Esri 回退、可用性探测
 │       ├── map-config.ts         # 默认视角、投影档位常量
 │       ├── layers.ts             # 业务图层（点位/路线/行政区划）GeoJSON 工具
 │       ├── typhoon-layers.ts     # 台风路径图层（逐段着色）
+│       ├── nfz-layers.ts         # 限飞区图层（几何解析 + 分级着色）
 │       ├── wkt.ts                # WKT → GeoJSON（行政区划轮廓）
 │       └── tianditu/
 │           ├── api.ts            # 天地图 Web 服务客户端
@@ -302,6 +379,23 @@ MapLibre v6 是 ESM-only，**瓦片解码跑在独立 worker 文件**里。打�
 2. 用 `ensureGeoLayers(map)` 创建图层、`setGeoData(map, sourceId, geojson)` 写入数据
 3. 在 `components/map/` 下写组件，通过 `useMap()` 拿到 `map` 实例
 4. 把组件挂到 `app/page.tsx` 的 `<MapView>` 内部（children 位置）
+
+### 可点击的业务图层
+
+图层如果有自己的点击交互（弹自己的气泡），要用 `useMap()` 里的
+`registerInteractiveLayer(layerId)` 注册一下：
+
+```tsx
+const { map, ready, registerInteractiveLayer, unregisterInteractiveLayer } = useMap();
+
+useEffect(() => {
+  if (open) registerInteractiveLayer(MY_LAYER_ID);
+  return () => unregisterInteractiveLayer(MY_LAYER_ID);
+}, [open, registerInteractiveLayer, unregisterInteractiveLayer]);
+```
+
+注册过的图层被点到时，地图**不再**弹逆地理编码地址气泡 ——
+否则两个气泡会叠在一起（限飞区、台风面板都踩过这个坑）。
 
 ### 图层组件模式
 

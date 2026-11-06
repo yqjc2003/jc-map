@@ -51,6 +51,8 @@ export default function MapView({ children }: { children?: ReactNode }) {
   >(null);
   const pickingRef = useRef<PickingTarget | null>(null);
   const popupRef = useRef<Popup | null>(null);
+  /** 业务图层（点击时不再走逆地理编码） */
+  const interactiveLayersRef = useRef<Set<string>>(new Set());
 
   const [picking, setPickingState] = useState<PickingTarget | null>(null);
   const [ctxValue, setCtxValue] = useState<MapContextValue>({
@@ -61,6 +63,8 @@ export default function MapView({ children }: { children?: ReactNode }) {
     picking: null,
     setPicking: () => {},
     onPick: () => {},
+    registerInteractiveLayer: () => {},
+    unregisterInteractiveLayer: () => {},
   });
 
   const setPicking = useCallback((target: PickingTarget | null) => {
@@ -75,6 +79,14 @@ export default function MapView({ children }: { children?: ReactNode }) {
     },
     []
   );
+
+  const registerInteractiveLayer = useCallback((layerId: string) => {
+    interactiveLayersRef.current.add(layerId);
+  }, []);
+
+  const unregisterInteractiveLayer = useCallback((layerId: string) => {
+    interactiveLayersRef.current.delete(layerId);
+  }, []);
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -150,11 +162,26 @@ export default function MapView({ children }: { children?: ReactNode }) {
 
       // 5. 地图点击：点选模式交给业务面板，普通模式走天地图逆地理编码
       map.on("click", (event) => {
+        const currentMap = map;
+        if (!currentMap) return;
+
         const point = { lon: event.lngLat.lng, lat: event.lngLat.lat };
 
         if (pickingRef.current) {
           pickCallbackRef.current?.(point);
           return;
+        }
+
+        // 命中业务图层（台风观测点 / 限飞区）时不再弹地址气泡，
+        // 否则两个气泡会叠在一起
+        const businessLayers = [...interactiveLayersRef.current].filter((id) =>
+          currentMap.getLayer(id)
+        );
+        if (businessLayers.length > 0) {
+          const hits = currentMap.queryRenderedFeatures(event.point, {
+            layers: businessLayers,
+          });
+          if (hits.length > 0) return;
         }
 
         reverseGeocode(point.lon, point.lat)
@@ -228,6 +255,8 @@ export default function MapView({ children }: { children?: ReactNode }) {
     picking,
     setPicking,
     onPick,
+    registerInteractiveLayer,
+    unregisterInteractiveLayer,
   };
 
   return (

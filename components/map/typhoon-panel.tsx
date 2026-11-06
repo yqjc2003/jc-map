@@ -49,7 +49,8 @@ interface TyphoonPanelProps {
 }
 
 export function TyphoonPanel({ open, onClose }: TyphoonPanelProps) {
-  const { map, ready } = useMap();
+  const { map, ready, registerInteractiveLayer, unregisterInteractiveLayer } =
+    useMap();
 
   const [records, setRecords] = useState<TyphoonRecord[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -110,6 +111,20 @@ export function TyphoonPanel({ open, onClose }: TyphoonPanelProps) {
     const record = records.find((r) => r.id === selectedId);
     setTyphoonData(map, record ? [record] : []);
   }, [map, ready, open, records, selectedId]);
+
+  /* ---------------- 注册业务图层（点击时不再弹地址气泡） ---------------- */
+
+  useEffect(() => {
+    const layers = [TYPHOON_LAYER_IDS.points, TYPHOON_LAYER_IDS.current];
+
+    if (open) {
+      layers.forEach(registerInteractiveLayer);
+    }
+
+    return () => {
+      layers.forEach(unregisterInteractiveLayer);
+    };
+  }, [open, registerInteractiveLayer, unregisterInteractiveLayer]);
 
   /* ---------------- 点击观测点看详情 ---------------- */
 

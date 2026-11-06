@@ -6,7 +6,8 @@
  * 只负责地图外壳：
  * - MapLibre 地图（天地图底图）
  * - 右上角图标工具栏（投影 / 底图 / 图层 / 面板入口）
- * - 左侧抽屉面板（天地图服务 / 城市天气 / 台风路径）
+ * - 左侧抽屉面板（天地图服务 / 城市天气 / 台风路径 / 限飞区）
+ * - 右下角定位按钮
  *
  * 业务图层接入点：在 <MapView> 内作为 children 挂载，
  * 通过 useMap() 拿到 map 实例后调用 map.addSource / map.addLayer。
@@ -18,6 +19,8 @@ import { Toolbar, type PanelKind } from "@/components/map/toolbar";
 import { ServicePanel } from "@/components/map/service-panel";
 import { WeatherPanel } from "@/components/map/weather-panel";
 import { TyphoonPanel } from "@/components/map/typhoon-panel";
+import { NfzPanel } from "@/components/map/nfz-panel";
+import { LocateButton } from "@/components/map/locate-button";
 import { useMap } from "@/components/map/map-context";
 import {
   DEFAULT_PROJECTION_MODE,
@@ -122,6 +125,15 @@ export default function HomePage() {
           open={activePanel === "typhoon"}
           onClose={() => setActivePanel(null)}
         />
+
+        {/* 限飞区面板默认关闭；打开时才查询大疆地理围栏 */}
+        <NfzPanel
+          open={activePanel === "nfz"}
+          onClose={() => setActivePanel(null)}
+        />
+
+        {/* 右下角定位按钮 */}
+        <LocateButton />
 
         <MapStatus />
       </MapView>

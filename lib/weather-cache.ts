@@ -5,7 +5,11 @@
  * - 天气数据也缓存一份，带 TTL，切回面板时不必重新请求
  */
 
-import type { CityInfo } from "@/lib/data/china-cities";
+import {
+  normalizeCityName,
+  normalizeProvinceName,
+  type CityInfo,
+} from "@/lib/data/china-cities";
 import type { CityWeather } from "@/lib/api/weather";
 
 const CITIES_KEY = "jc-map:weather-cities";
@@ -47,10 +51,17 @@ function writeJSON(key: string, value: unknown): void {
 export function loadCities(): StoredCity[] {
   const list = readJSON<StoredCity[]>(CITIES_KEY, []);
   if (!Array.isArray(list)) return [];
-  return list.filter(
-    (item): item is StoredCity =>
-      Boolean(item) && typeof item.id === "string" && typeof item.lat === "number"
-  );
+  return list
+    .filter(
+      (item): item is StoredCity =>
+        Boolean(item) && typeof item.id === "string" && typeof item.lat === "number"
+    )
+    // 统一名称风格：老缓存里可能是「阳泉市」「山西省」，这里归一化成「阳泉」「山西」
+    .map((item) => ({
+      ...item,
+      name: normalizeCityName(item.name),
+      province: normalizeProvinceName(item.province ?? ""),
+    }));
 }
 
 /** 写入城市列表 */
@@ -64,7 +75,12 @@ export function saveCities(cities: StoredCity[]): void {
  */
 export function addCity(city: CityInfo): StoredCity[] {
   const existing = loadCities().filter((item) => item.id !== city.id);
-  const entry: StoredCity = { ...city, addedAt: Date.now() };
+  const entry: StoredCity = {
+    ...city,
+    name: normalizeCityName(city.name),
+    province: normalizeProvinceName(city.province ?? ""),
+    addedAt: Date.now(),
+  };
   const next = [entry, ...existing].slice(0, MAX_WEATHER_CITIES);
   saveCities(next);
   return next;

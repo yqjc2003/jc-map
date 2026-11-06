@@ -67,7 +67,6 @@ export const CHINA_CITIES: CityInfo[] = [
   { id: "YCJS", name: "盐城", nameEn: "Yancheng", lat: 33.3477, lon: 120.1615, province: "江苏" },
   { id: "TZ", name: "台州", nameEn: "Taizhou", lat: 28.6560, lon: 121.4207, province: "浙江" },
   { id: "JHB", name: "金华", nameEn: "Jinhua", lat: 29.0784, lon: 119.6474, province: "浙江" },
-  { id: "WX", name: "无锡市", nameEn: "Wuxi", lat: 31.4912, lon: 120.3119, province: "浙江" },
   { id: "NB", name: "宁波", nameEn: "Ningbo", lat: 29.8683, lon: 121.5440, province: "浙江" },
   { id: "WZ", name: "温州", nameEn: "Wenzhou", lat: 27.9938, lon: 120.6994, province: "浙江" },
   { id: "JX", name: "嘉兴", nameEn: "Jiaxing", lat: 30.7522, lon: 120.7500, province: "浙江" },
@@ -97,23 +96,130 @@ export const CHINA_CITIES: CityInfo[] = [
   { id: "QQHE", name: "齐齐哈尔", nameEn: "Qiqihar", lat: 47.3543, lon: 123.9180, province: "黑龙江" },
 ];
 
+/**
+ * 城市名归一化：去掉结尾的行政区划后缀
+ *
+ * 本地列表用「苏州」「北京」这种简称，天地图行政区划搜索返回的是
+ * 「苏州市」「北京市」这种全称，不统一的话列表和天气卡片上会出现
+ * 「苏州 江苏」和「阳泉市 山西省」两种风格，所以统一去掉结尾的「市」。
+ *
+ * 「大理白族自治州」这类不以「市」结尾的名字保持原样。
+ */
+export function normalizeCityName(name: string): string {
+  const trimmed = name.trim();
+  if (trimmed.length <= 1) return trimmed;
+  return trimmed.replace(/市$/, "") || trimmed;
+}
+
+/**
+ * 省级行政区名称归一化
+ *
+ * 天地图返回「江苏省」「广西壮族自治区」「北京市」，本地列表用「江苏」
+ * 「广西」「北京」，这里统一成短名，便于展示与比对。
+ */
+export function normalizeProvinceName(province: string): string {
+  let name = province.trim();
+  if (!name) return name;
+
+  name = name.replace(/(特别行政区|自治区|自治州|自治县|地区|省|市)$/, "");
+  // 「广西壮族自治区」→「广西壮族」→「广西」
+  name = name.replace(/(壮族|回族|维吾尔族?|特别)$/, "");
+  return name || province.trim();
+}
+
+/**
+ * 判断两个候选是否指向同一个城市
+ *
+ * 天地图行政区划搜索的坐标是行政区面上的代表点，和本地列表的城市中心
+ * 可能差好几公里，光靠坐标去重会把「北京」和「北京市」当成两个城市，
+ * 所以这里再按归一化后的名称 + 省份比一次。
+ */
+export function isSameCity(a: CityInfo, b: CityInfo): boolean {
+  if (normalizeCityName(a.name) !== normalizeCityName(b.name)) return false;
+
+  const provinceA = normalizeProvinceName(a.province);
+  const provinceB = normalizeProvinceName(b.province);
+
+  // 有一方没有省份信息时只能按名称判断
+  if (!provinceA || !provinceB) return true;
+
+  return (
+    provinceA === provinceB ||
+    provinceA.startsWith(provinceB) ||
+    provinceB.startsWith(provinceA)
+  );
+}
+
+/**
+ * 拼音片段是否落在音节边界上
+ *
+ * 拼音音节一定以元音或 n / ng 结尾（an、en、in、un、ang、eng、ong…），
+ * 所以「zhou」落在「chang|zhou」的边界上，是合法的片段；而「hangzhou」
+ * 落在「c|hangzhou」的中间，会把「ch」这个声母劈成两半，就是误命中。
+ *
+ * @param name 拼音名（小写）
+ * @param index 片段起始位置
+ */
+function isPinyinSyllableBoundary(name: string, index: number): boolean {
+  if (index <= 0) return true;
+
+  const prev = name[index - 1];
+  // 元音结尾：一定是音节边界
+  if (/[aeiou]/.test(prev)) return true;
+  // n 结尾（an / en / in / un）或 ng 结尾（ang / eng / ong / ing）
+  if (prev === "n") return true;
+  if (prev === "g" && name[index - 2] === "n") return true;
+
+  return false;
+}
+
+/**
+ * 拼音片段是否至少有一处落在音节边界上
+ *
+ * @param nameEn 拼音名（小写）
+ * @param key 查询片段
+ * @param strict 是否校验音节边界
+ */
+function hasPinyinTailMatch(
+  nameEn: string,
+  key: string,
+  strict: boolean
+): boolean {
+  if (!strict) return true;
+
+  let index = nameEn.indexOf(key);
+  while (index !== -1) {
+    if (isPinyinSyllableBoundary(nameEn, index)) return true;
+    index = nameEn.indexOf(key, index + 1);
+  }
+  return false;
+}
+
 /** 按名称检索城市（中文名 / 拼音 / 省份，支持模糊匹配） */
 export function searchCities(keyword: string, limit = 8): CityInfo[] {
   const key = keyword.trim().toLowerCase();
   if (!key) return [];
 
+  // 「北京市」这类带后缀的输入也能命中本地的「北京」
+  const normKey = normalizeCityName(key).toLowerCase();
+
+  // 拼音片段较短（3 个字母以内）时容易歧义，不做音节边界校验
+  const strictPinyin = key.length >= 4 && /^[a-z]+$/.test(key);
+
   const scored = CHINA_CITIES.map((city) => {
     const name = city.name.toLowerCase();
+    const normName = normalizeCityName(city.name).toLowerCase();
     const nameEn = city.nameEn.toLowerCase();
     const province = city.province.toLowerCase();
 
     let score = -1;
-    if (name === key) score = 0;
-    else if (name.startsWith(key)) score = 1;
+    if (name === key || normName === normKey) score = 0;
+    else if (name.startsWith(key) || normName.startsWith(normKey)) score = 1;
     else if (nameEn.startsWith(key)) score = 2;
-    else if (name.includes(key)) score = 3;
+    else if (name.includes(key) || normName.includes(normKey)) score = 3;
     else if (province.includes(key)) score = 4;
-    else if (nameEn.includes(key)) score = 5;
+    else if (nameEn.includes(key) && hasPinyinTailMatch(nameEn, key, strictPinyin))
+      score = 5;
 
     return { city, score };
   })

@@ -28,7 +28,12 @@ import {
   searchPlaces,
 } from "@/lib/map/tianditu/api";
 import { CHINA_SEARCH_BOUNDS } from "@/lib/map/map-config";
-import type { CityInfo } from "@/lib/data/china-cities";
+import {
+  isSameCity,
+  normalizeCityName,
+  normalizeProvinceName,
+  type CityInfo,
+} from "@/lib/data/china-cities";
 import { resolveWttrLocation } from "./wttr";
 
 /** 检索候选（兼容本地列表里的 CityInfo） */
@@ -130,11 +135,11 @@ async function searchByWttr(keyword: string): Promise<CityCandidate | null> {
 
     return {
       id: candidateId("wttr", location.lon, location.lat),
-      name: location.name || keyword,
+      name: normalizeCityName(location.name || keyword),
       nameEn: location.name,
       lat: location.lat,
       lon: location.lon,
-      province: location.region || location.country,
+      province: normalizeProvinceName(location.region || location.country),
       source: "wttr",
     };
   } catch {
@@ -160,6 +165,8 @@ export async function searchCitiesOnline(
   const push = (candidate: CityCandidate) => {
     const dedupeKey = `${candidate.lon.toFixed(3)},${candidate.lat.toFixed(3)}`;
     if (seen.has(dedupeKey)) return;
+    // 同一座城市的不同写法（「北京」/「北京市」）只保留先出现的那条
+    if (candidates.some((item) => isSameCity(item, candidate))) return;
     seen.add(dedupeKey);
     candidates.push(candidate);
   };
@@ -170,7 +177,7 @@ export async function searchCitiesOnline(
     for (const area of areas) {
       push({
         id: candidateId("tianditu", area.lon, area.lat),
-        name: area.name,
+        name: normalizeCityName(area.name),
         nameEn: "",
         lat: area.lat,
         lon: area.lon,
@@ -185,7 +192,7 @@ export async function searchCitiesOnline(
       if (hit) {
         push({
           id: candidateId("tianditu", hit.lon, hit.lat),
-          name: hit.name,
+          name: normalizeCityName(hit.name),
           nameEn: "",
           lat: hit.lat,
           lon: hit.lon,
@@ -202,11 +209,13 @@ export async function searchCitiesOnline(
         const reverse = await reverseGeocode(primary.lon, primary.lat);
         const component = reverse.result?.addressComponent;
         if (component) {
-          primary.province = component.province ?? "";
+          primary.province = normalizeProvinceName(component.province ?? "");
           primary.district = component.county ?? undefined;
           // 直辖市等场景 city 为空，用 county 兜底
           if (!primary.name || primary.name === key) {
-            primary.name = component.city || component.county || primary.name;
+            primary.name = normalizeCityName(
+              component.city || component.county || primary.name
+            );
           }
         }
       } catch {

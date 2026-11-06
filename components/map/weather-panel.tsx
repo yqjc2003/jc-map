@@ -14,7 +14,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Loader2, MapPin, Plus, RefreshCw, Trash2, X } from "lucide-react";
 import { useMap } from "./map-context";
-import { searchCities, type CityInfo } from "@/lib/data/china-cities";
+import { searchCities, isSameCity, type CityInfo } from "@/lib/data/china-cities";
 import {
   describeWeather,
   fetchCityWeather,
@@ -172,10 +172,12 @@ export function WeatherPanel({ open, onClose }: WeatherPanelProps) {
     for (const candidate of onlineCandidates) {
       if (added.has(candidate.id)) continue;
       // 与本地结果指向同一个地方时不重复展示
+      // 坐标接近（同一个点）或者归一化后是同一个名字（「北京」/「北京市」）
       const duplicated = merged.some(
         (item) =>
-          Math.abs(item.lon - candidate.lon) < 0.05 &&
-          Math.abs(item.lat - candidate.lat) < 0.05
+          (Math.abs(item.lon - candidate.lon) < 0.05 &&
+            Math.abs(item.lat - candidate.lat) < 0.05) ||
+          isSameCity(item, candidate)
       );
       if (!duplicated) merged.push(candidate);
     }
@@ -263,7 +265,7 @@ export function WeatherPanel({ open, onClose }: WeatherPanelProps) {
       <div className="service-panel-body">
         <section className="service-section">
           <p className="service-hint">
-            按城市名检索（支持「杭州」「山西省阳泉市」等），最多可缓存{" "}
+            按城市名检索（支持中文名 / 拼音），最多可缓存{" "}
             {MAX_WEATHER_CITIES} 个城市（保存在浏览器本地）
           </p>
 
@@ -271,7 +273,7 @@ export function WeatherPanel({ open, onClose }: WeatherPanelProps) {
             <input
               className="service-input"
               value={keyword}
-              placeholder="如：杭州 / 山西省阳泉市 / Shanghai"
+              placeholder="如： 北京市 / Beijing"
               onChange={(e) => setKeyword(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && suggestions.length > 0) {
@@ -322,7 +324,7 @@ export function WeatherPanel({ open, onClose }: WeatherPanelProps) {
             !searching &&
             suggestions.length === 0 && (
               <p className="service-hint">
-                没有匹配的城市（支持中文名 / 拼音，如「杭州」「阳泉市」「hangzhou」）
+                没有匹配的城市（支持中文名 / 拼音，如「北京市」「Beijing」）
               </p>
             )}
         </section>

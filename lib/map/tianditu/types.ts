@@ -79,8 +79,15 @@ export interface SearchResult {
   pois?: SearchPoi[];
   /** 建议词 */
   suggests?: { name: string; address?: string; gbCode?: string }[];
-  /** 行政区结果（resultType=3） */
-  area?: { name: string; lonlat: string; adminCode?: number; bound?: string }[];
+  /**
+   * 行政区结果（resultType=3）
+   *
+   * 实测天地图有时返回**单个对象**、有时返回**数组**，
+   * 用 extractSearchAreas() 归一化后再用。
+   */
+  area?:
+    | { name: string; lonlat: string; adminCode?: number; bound?: string }
+    | { name: string; lonlat: string; adminCode?: number; bound?: string }[];
   /** 统计结果（resultType=2） */
   statistics?: {
     count?: number;

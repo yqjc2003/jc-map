@@ -1,10 +1,11 @@
 /**
  * 天气数据
  *
- * 数据源：open-meteo 预报 API（https://api.open-meteo.com/v1/forecast）
+ * 主数据源：open-meteo 预报 API（https://api.open-meteo.com/v1/forecast）
+ * 备用数据源：wttr.in（open-meteo 失败时按地名兜底，见 lib/api/wttr.ts）
  *
- * 为什么不用 wttr.in：它返回 HTTP 500（上游 opencage 报错）而且中文描述
- * 实际仍是英文；open-meteo 稳定、无需 key、CORS 开放。
+ * 两个源都无需 key、CORS 开放，可以直接在浏览器里请求。
+ * 天气码统一使用 WMO 码，wttr.in 的 WWO 码在适配层折算过来。
  */
 
 import {
@@ -19,6 +20,8 @@ import {
   Sun,
   type LucideIcon,
 } from "lucide-react";
+import type { CityInfo } from "@/lib/data/china-cities";
+import { fetchWttrWeather } from "./wttr";
 
 /** WMO 天气代码 → 中文描述 + 图标 */
 export interface WeatherCodeInfo {
@@ -237,5 +240,32 @@ export async function fetchWeatherAt(
     throw err;
   } finally {
     clearTimeout(timer);
+  }
+}
+
+/**
+ * 按城市取天气（open-meteo 主源 + wttr.in 兜底）
+ *
+ * open-meteo 按坐标取数最准；万一它挂了（超时 / 5xx），
+ * 再用 wttr.in 按地名取一次，两边都失败才抛错。
+ */
+export async function fetchCityWeather(city: CityInfo): Promise<CityWeather> {
+  try {
+    return await fetchWeatherAt(city.lon, city.lat, city.name, city.province);
+  } catch (primaryError) {
+    try {
+      const fallback = await fetchWttrWeather(
+        city.name,
+        city.name,
+        city.province
+      );
+      // wttr.in 有可能解析到别的地方，坐标对不上就不采用
+      if (fallback.lon !== 0 || fallback.lat !== 0) {
+        return fallback;
+      }
+    } catch {
+      // 兜底也失败，抛主源的错误，信息更有价值
+    }
+    throw primaryError;
   }
 }

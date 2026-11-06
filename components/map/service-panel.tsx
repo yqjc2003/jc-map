@@ -19,8 +19,10 @@ import { X } from "lucide-react";
 import type { Map as MapLibreMap } from "maplibre-gl";
 import { useMap } from "./map-context";
 import * as tdt from "@/lib/map/tianditu/api";
+import { clampMapBound } from "@/lib/map/map-config";
 import type { SearchPoi } from "@/lib/map/tianditu/types";
 import {
+  EMPTY_FEATURE_COLLECTION,
   GEO_SOURCE_IDS,
   buildLineCollection,
   buildPointCollection,
@@ -242,13 +244,15 @@ export function ServicePanel({ open, onClose }: ServicePanelProps) {
     setError(null);
 
     try {
+      // 视野很大时经度会超出 [-180,180]，天地图会报「mapBound 解析异常」，
+      // 所以这里裁剪到中国境内的合法范围（见 lib/map/map-config.ts）
       const bounds = map.getBounds();
-      const mapBound = [
-        bounds.getWest(),
-        bounds.getSouth(),
-        bounds.getEast(),
-        bounds.getNorth(),
-      ].join(",");
+      const mapBound = clampMapBound({
+        west: bounds.getWest(),
+        south: bounds.getSouth(),
+        east: bounds.getEast(),
+        north: bounds.getNorth(),
+      });
 
       const response = await tdt.searchPlaces({
         keyWord: keyword.trim(),
@@ -318,7 +322,8 @@ export function ServicePanel({ open, onClose }: ServicePanelProps) {
     const coord = parseLonLat(poi.lonlat);
     if (!coord) return;
 
-    map.flyTo({ center: [coord.lon, coord.lat], zoom: 13, duration: 900 });
+    // 慢速飞行过去，方便看清移动路径
+    map.flyTo({ center: [coord.lon, coord.lat], zoom: 13, duration: 2500 });
 
     new Popup({ closeButton: true, maxWidth: "280px" })
       .setLngLat([coord.lon, coord.lat])
@@ -328,6 +333,15 @@ export function ServicePanel({ open, onClose }: ServicePanelProps) {
           `</div>`
       )
       .addTo(map);
+  };
+
+  /** 清除搜索结果（列表 + 地图上的标注点） */
+  const clearSearch = () => {
+    setResults([]);
+    setError(null);
+    if (map) {
+      setGeoData(map, GEO_SOURCE_IDS.points, EMPTY_FEATURE_COLLECTION);
+    }
   };
 
   /* ---------------- 路线 ---------------- */
@@ -579,7 +593,21 @@ export function ServicePanel({ open, onClose }: ServicePanelProps) {
               >
                 搜索
               </button>
+              <button
+                type="button"
+                className="icon-btn service-clear-btn"
+                onClick={clearSearch}
+                disabled={results.length === 0}
+                title="清除搜索结果"
+                aria-label="清除搜索结果"
+              >
+                <X size={15} strokeWidth={1.75} />
+              </button>
             </div>
+
+            {results.length > 0 && (
+              <p className="service-hint">共 {results.length} 条结果，点击可定位。</p>
+            )}
 
             <ul className="service-list">
               {results.map((poi, index) => (

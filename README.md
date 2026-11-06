@@ -9,8 +9,8 @@
 - **三档视图切换** — 2D（墨卡托）/ 倾斜（2.5D 俯仰）/ 球体（真地球，可旋转到背面）
 - **天地图底图** — 卫星影像、矢量底图、地形晕渲、地名注记，栅格底图在球体投影下同样出图
 - **图层开关** — 晕渲 / 注记 / 3D 地形（栅格 DEM 驱动真实高程）
-- **天地图服务面板** — 搜索、路线（驾车 / 步行 / 公交）、行政区划、静态地图导出四个页签
-- **城市天气** — 按城市名检索（内置主要城市列表），展示实况 + 3 日预报；选择记录缓存在浏览器 localStorage，**最多 5 个城市**
+- **天地图服务面板** — 搜索、路线（驾车 / 步行 / 公交）、行政区划、静态地图导出四个页签；搜索结果可一键清除，点击结果慢速飞行定位
+- **城市天气** — 按城市名检索（本地列表 + 天地图在线检索 + wttr.in 兜底），展示实况 + 3 日预报；选择记录缓存在浏览器 localStorage，**最多 5 个城市**
 - **台风路径** — 默认关闭；打开时调用中国气象局台风网接口，绘制路径线（按强度逐段着色）与观测点，可点选查看气压 / 风速
 - **地图点击逆地理编码** — 点地图任意位置弹出地址气泡
 - **自动回退** — 天地图域名白名单未配置时自动切到 Esri World Imagery，界面给出明确提示，地图不会白屏
@@ -125,9 +125,44 @@ cp .env.local.example .env.local
 | 城市天气 | [open-meteo](https://open-meteo.com/) `https://api.open-meteo.com/v1/forecast` | 免 key、CORS 开放。返回 WMO 天气码，由 `lib/api/weather.ts` 映射成中文描述与图标 |
 | 台风路径 | [中国气象局台风网](https://typhoon.nmc.cn/) `https://typhoon.nmc.cn/weatherservice/typhoon/jsons` | 免 key，但返回 **JSONP**，因此经 `app/api/typhoon/*` 路由代理剥离后返回纯 JSON |
 
-**为什么不用 wttr.in**：实测它按坐标查询时返回 `HTTP 500`（上游 opencage 报错），且 `lang_zh` 的描述实际仍是英文。open-meteo 稳定且 WMO 码表标准。
-
 **天地图域名白名单不影响这两个模块** —— 它们走的是各自的域名。
+
+### 城市检索：本地列表 + 在线检索
+
+本地内置列表（`lib/data/china-cities.ts`）只有 70 多个主要城市，「阳泉市」这类地级市查不到，
+所以天气面板的检索是**两条腿走路**（`lib/api/city-search.ts`）：
+
+1. **本地列表**（`searchCities`）：输入即出结果，零延迟，覆盖主要城市
+2. **在线检索**（`searchCitiesOnline`）：输入停顿 550ms 后触发，按以下优先级取候选
+   - **天地图行政区划搜索**（`/v2/search` queryType=1）——中文行政区划覆盖最全，
+     `阳泉` / `阳泉市` / `山西省阳泉市` 都能命中并返回标准地名「阳泉市」；国外城市也能命中（`London` → 伦敦）
+   - **天地图正向地理编码**（`/geocoder?ds=`）—— 行政区划搜索没命中时兜底。
+     **只接受 `level` 含「行政区划」的结果**：天地图的地理编码对英文地名经常命中同名 POI
+     （`London` 会命中内蒙古一个叫「London」的景点），`level` 是「兴趣点」时必须丢掉
+   - **逆地理编码**（`/geocoder?type=geocode`）—— 给首选候选补上省份 / 区县
+   - **wttr.in** —— 天地图完全查不到时兜底，支持全球地名
+
+> 天地图 token 有调用频次限制（错误码 `302010`「该tk已限流」），
+> 所以在线检索最多发 3 个请求，且每个失败都会静默降级到下一级数据源。
+
+### wttr.in 为什么要走服务端代理
+
+wttr.in 虽然返回 `Access-Control-Allow-Origin: *`，但**浏览器不能直连**：
+它的响应带 `Transfer-Encoding: chunked`，这个头在 **HTTP/2 里是非法的**，
+而浏览器默认用 HTTP/2 访问 https，于是连接会被上游直接掐掉：
+
+```
+net::ERR_CONNECTION_CLOSED
+```
+
+实测同一台机器上 curl（HTTP/1.1）正常返回 200，Chrome（HTTP/2）连接被关闭。
+因此统一走同源代理 `app/api/wttr/route.ts` —— 服务端 Node 的 fetch（undici）默认 HTTP/1.1，没这个问题。
+上游 opencage 偶发 500，代理层会自动重试一次。
+
+另外 `lang=zh` 实测**仍然返回英文描述**（翻译只覆盖部分端点），
+所以 wttr.in 的 WWO 天气码在适配层折算成 WMO 码，全应用只维护一份中文码表
+（`lib/api/weather.ts` 的 `WMO_CODES`，完整 WWO 码表见
+<https://www.worldweatheronline.com/feed/wwoConditionCodes.txt>）。
 
 ### 天气城市缓存
 
@@ -142,6 +177,27 @@ cp .env.local.example .env.local
 - 点击观测点弹出气泡：时间 / 气压 / 风速
 - 台风列表通过 `app/api/typhoon/list` 代理，默认取当年，活跃台风排最前，其次按路径末点时间倒序
 
+## 移动端适配
+
+- **面板改成底部抽屉**：窄屏下面板原本在左上角占满整行（`left:8 / right:8`），
+  会把右上角的图标工具栏整个盖住，用户没法切换投影 / 底图 / 面板。
+  现在窄屏下面板贴底（`bottom`），工具栏始终可点；底部留 30px 给天地图版权信息
+- **输入框字号 16px**：iOS Safari 对小于 16px 的输入框会在聚焦时自动放大页面
+- **安全区**：`viewport-fit: cover` + `env(safe-area-inset-*)`，刘海屏 / home 指示条不再遮挡
+- **关掉毛玻璃**：窄屏下 `backdrop-filter: blur()` 在中低端手机上会明显拖慢滚动与地图交互
+
+## 天地图搜索范围（mapBound）裁剪
+
+天地图搜索接口的 `mapBound` 必须是 `minx,miny,maxx,maxy`，且经度不能超出 `[-180, 180]`。
+地图缩得很远时 `map.getBounds()` 会算出越界的经度，天地图会直接返回：
+
+```json
+{"count":0,"resultType":1,"status":{"cndesc":"mapBound 解析异常","infocode":2002}}
+```
+
+`lib/map/map-config.ts` 的 `clampMapBound()` 负责裁剪：先夹到合法经纬度区间，
+再与中国境内范围（`72,3,136,54`）求交集，视野完全在境外时退回全国范围，跨 180° 经线时也退回全国范围。
+
 ## 项目结构
 
 ```
@@ -150,9 +206,11 @@ jc-map/
 │   ├── layout.tsx                # 根布局（MapLibre CSS，无导航栏）
 │   ├── page.tsx                  # 主页面（图标工具栏 + 三种抽屉面板）
 │   ├── globals.css               # 全局样式（深色主题）
-│   └── api/typhoon/              # 台风接口代理（剥离 JSONP）
-│       ├── list/route.ts
-│       └── detail/route.ts
+│   └── api/
+│       ├── typhoon/               # 台风接口代理（剥离 JSONP）
+│       │   ├── list/route.ts
+│       │   └── detail/route.ts
+│       └── wttr/route.ts         # wttr.in 代理（HTTP/2 下浏览器不能直连）
 ├── components/map/
 │   ├── map-view.tsx              # Map 实例创建、worker 注入、点击交互
 │   ├── map-context.ts            # MapContext + useMap()
@@ -166,6 +224,8 @@ jc-map/
 ├── lib/
 │   ├── api/
 │   │   ├── weather.ts            # open-meteo 客户端 + WMO 天气码映射
+│   │   ├── wttr.ts               # wttr.in 客户端 + WWO→WMO 天气码折算
+│   │   ├── city-search.ts        # 城市在线检索（天地图 → wttr.in 兜底）
 │   │   └── typhoon.ts            # 台风列表 / 详情客户端
 │   ├── data/china-cities.ts      # 主要城市坐标与检索
 │   ├── nmc/                      # 中国气象局台风网

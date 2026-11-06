@@ -48,6 +48,8 @@ const ERROR_HINTS: Record<number, string> = {
     "域名不匹配：请到天地图 API 控制台把当前域名（含 localhost 与 Vercel 域名）加入该 token 的域名白名单",
   301012: "Key 权限类型为浏览器端，请使用浏览器访问",
   300000: "天地图服务异常，请稍后再试",
+  302010: "天地图请求过于频繁（token 已限流），请稍后再试",
+  2002: "天地图参数解析异常（搜索范围非法），请缩小地图范围后重试",
 };
 
 /** 天地图业务错误 */
@@ -157,6 +159,20 @@ async function requestText(
     );
   }
 
+  // 另一类业务错误：错误码放在 status.infocode 里（没有 code 字段）
+  // 例如搜索范围非法时返回
+  //   {"count":0,"resultType":1,"status":{"cndesc":"mapBound 解析异常","infocode":2002}}
+  const infocode = (payload as { status?: { infocode?: number; cndesc?: string } } | null)
+    ?.status?.infocode;
+  if (typeof infocode === "number" && infocode >= 2000) {
+    throw new TiandituError(
+      ERROR_HINTS[infocode] ??
+        (payload as { status?: { cndesc?: string } } | null)?.status?.cndesc ??
+        "天地图服务返回错误",
+      infocode
+    );
+  }
+
   return text;
 }
 
@@ -184,6 +200,23 @@ export function searchPlaces(params: SearchPostStr): Promise<SearchResult> {
     type: "query",
     postStr: JSON.stringify(params),
   });
+}
+
+/**
+ * 归一化搜索结果里的行政区列表
+ *
+ * 天地图在 resultType=3 时，`area` 字段实测有时是单个对象、有时是数组，
+ * 这里统一成数组，避免调用方各写一遍判断。
+ */
+export function extractSearchAreas(result: SearchResult): {
+  name: string;
+  lonlat: string;
+  adminCode?: number;
+  bound?: string;
+}[] {
+  const area = result.area;
+  if (!area) return [];
+  return Array.isArray(area) ? area : [area];
 }
 
 /* ============================================================

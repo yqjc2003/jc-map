@@ -3,11 +3,12 @@
 /**
  * 天气面板
  *
- * - 按城市名检索（内置主要城市列表），选中后加入本地缓存（最多 5 个）
+ * - 按城市名检索：本地内置列表（70 多个主要城市）+ 天地图 / wttr.in 在线检索
+ * - 选中后加入本地缓存（最多 5 个）
  * - 展示实况（温度 / 体感 / 湿度 / 风速 / 气压）+ 3 日预报
  * - 点击卡片让地图飞到该城市
  *
- * 数据源：open-meteo（见 lib/api/weather.ts）
+ * 数据源：open-meteo（见 lib/api/weather.ts），检索走 lib/api/city-search.ts
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -16,11 +17,15 @@ import { useMap } from "./map-context";
 import { searchCities, type CityInfo } from "@/lib/data/china-cities";
 import {
   describeWeather,
-  fetchWeatherAt,
+  fetchCityWeather,
   temperatureColor,
   windDirectionText,
   type CityWeather,
 } from "@/lib/api/weather";
+import {
+  searchCitiesOnline,
+  type CityCandidate,
+} from "@/lib/api/city-search";
 import {
   MAX_WEATHER_CITIES,
   addCity,
@@ -30,6 +35,15 @@ import {
   saveWeather,
   type StoredCity,
 } from "@/lib/weather-cache";
+
+/** 在线检索的防抖间隔（毫秒） */
+const SEARCH_DEBOUNCE_MS = 550;
+
+/** 触发在线检索的最少字符数 */
+const MIN_SEARCH_LENGTH = 2;
+
+/** 候选城市（本地列表项 + 在线候选，带区县信息） */
+type Suggestion = CityInfo & { district?: string };
 
 /** 缓存城市的天气状态 */
 interface CityState {
@@ -51,6 +65,8 @@ export function WeatherPanel({ open, onClose }: WeatherPanelProps) {
   const [cities, setCities] = useState<StoredCity[]>([]);
   const [states, setStates] = useState<Record<string, CityState>>({});
   const [keyword, setKeyword] = useState("");
+  const [onlineCandidates, setOnlineCandidates] = useState<CityCandidate[]>([]);
+  const [searching, setSearching] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -66,7 +82,7 @@ export function WeatherPanel({ open, onClose }: WeatherPanelProps) {
     }));
 
     try {
-      const weather = await fetchWeatherAt(city.lon, city.lat, city.name, city.province);
+      const weather = await fetchCityWeather(city);
       saveWeather(weather);
       setStates((prev) => ({
         ...prev,
@@ -107,13 +123,65 @@ export function WeatherPanel({ open, onClose }: WeatherPanelProps) {
 
   /* ---------------- 检索与添加 ---------------- */
 
-  /** 匹配结果：本地城市列表 + 已缓存城市 */
+  /**
+   * 在线检索（防抖）
+   *
+   * 本地内置列表只覆盖 70 多个主要城市，「阳泉市」这类地级市要靠
+   * 天地图行政区划搜索 + 逆地理编码才能查到（见 lib/api/city-search.ts）。
+   */
+  useEffect(() => {
+    const key = keyword.trim();
+
+    if (key.length < MIN_SEARCH_LENGTH) {
+      setOnlineCandidates([]);
+      setSearching(false);
+      return;
+    }
+
+    let cancelled = false;
+    setSearching(true);
+
+    const timer = setTimeout(async () => {
+      try {
+        const list = await searchCitiesOnline(key);
+        if (!cancelled) setOnlineCandidates(list);
+      } catch {
+        // 在线检索失败不影响本地匹配，静默忽略
+        if (!cancelled) setOnlineCandidates([]);
+      } finally {
+        if (!cancelled) setSearching(false);
+      }
+    }, SEARCH_DEBOUNCE_MS);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [keyword]);
+
+  /** 匹配结果：本地列表 + 在线检索，已添加的城市剔除 */
   const suggestions = useMemo(() => {
     const key = keyword.trim();
     if (!key) return [];
+
     const added = new Set(cities.map((c) => c.id));
-    return searchCities(key, 8).filter((city) => !added.has(city.id));
-  }, [keyword, cities]);
+    const merged: Suggestion[] = searchCities(key, 8).filter(
+      (city) => !added.has(city.id)
+    );
+
+    for (const candidate of onlineCandidates) {
+      if (added.has(candidate.id)) continue;
+      // 与本地结果指向同一个地方时不重复展示
+      const duplicated = merged.some(
+        (item) =>
+          Math.abs(item.lon - candidate.lon) < 0.05 &&
+          Math.abs(item.lat - candidate.lat) < 0.05
+      );
+      if (!duplicated) merged.push(candidate);
+    }
+
+    return merged.slice(0, 10);
+  }, [keyword, cities, onlineCandidates]);
 
   const handleAdd = async (city: CityInfo) => {
     if (cities.length >= MAX_WEATHER_CITIES) {
@@ -127,6 +195,7 @@ export function WeatherPanel({ open, onClose }: WeatherPanelProps) {
     const next = addCity(city);
     setCities(next);
     setKeyword("");
+    setOnlineCandidates([]);
 
     await loadWeather(city);
     setBusy(false);
@@ -194,14 +263,15 @@ export function WeatherPanel({ open, onClose }: WeatherPanelProps) {
       <div className="service-panel-body">
         <section className="service-section">
           <p className="service-hint">
-            按城市名检索，最多可缓存 {MAX_WEATHER_CITIES} 个城市（保存在浏览器本地）
+            按城市名检索（支持「杭州」「山西省阳泉市」等），最多可缓存{" "}
+            {MAX_WEATHER_CITIES} 个城市（保存在浏览器本地）
           </p>
 
           <div className="service-row">
             <input
               className="service-input"
               value={keyword}
-              placeholder="如：杭州 / Shanghai"
+              placeholder="如：杭州 / 山西省阳泉市 / Shanghai"
               onChange={(e) => setKeyword(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && suggestions.length > 0) {
@@ -213,28 +283,48 @@ export function WeatherPanel({ open, onClose }: WeatherPanelProps) {
 
           {suggestions.length > 0 && (
             <ul className="service-list">
-              {suggestions.map((city) => (
-                <li key={city.id}>
-                  <button
-                    type="button"
-                    className="service-list-item"
-                    onClick={() => void handleAdd(city)}
-                  >
-                    <strong>
-                      {city.name} <Plus size={12} strokeWidth={2} />
-                    </strong>
-                    <span>{city.province} · {city.nameEn}</span>
-                  </button>
-                </li>
-              ))}
+              {suggestions.map((city) => {
+                const detail = [city.province, city.nameEn || city.district]
+                  .filter(Boolean)
+                  .join(" · ");
+
+                return (
+                  <li key={city.id}>
+                    <button
+                      type="button"
+                      className="service-list-item"
+                      onClick={() => void handleAdd(city)}
+                    >
+                      <strong>
+                        {city.name} <Plus size={12} strokeWidth={2} />
+                      </strong>
+                      {detail && <span>{detail}</span>}
+                    </button>
+                  </li>
+                );
+              })}
             </ul>
           )}
 
-          {keyword.trim() && suggestions.length === 0 && (
+          {searching && (
             <p className="service-hint">
-              没有匹配的城市（支持中文名 / 拼音，如「杭州」「hangzhou」）
+              <Loader2
+                size={12}
+                strokeWidth={1.75}
+                className="icon-spin"
+                style={{ verticalAlign: "-2px", marginRight: 4 }}
+              />
+              正在在线检索…
             </p>
           )}
+
+          {keyword.trim() &&
+            !searching &&
+            suggestions.length === 0 && (
+              <p className="service-hint">
+                没有匹配的城市（支持中文名 / 拼音，如「杭州」「阳泉市」「hangzhou」）
+              </p>
+            )}
         </section>
 
         <section className="service-section">

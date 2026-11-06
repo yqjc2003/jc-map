@@ -255,6 +255,11 @@ a {
   animation: spin 1s linear infinite;
 }
 
+/** 独立于按钮的加载指示（用于面板内的行内 spinner） */
+.icon-spin {
+  animation: spin 1s linear infinite;
+}
+
 /* ===== 状态条 ===== */
 .map-status {
   position: absolute;

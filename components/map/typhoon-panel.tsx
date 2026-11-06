@@ -196,7 +196,7 @@ export function TyphoonPanel({ open, onClose }: TyphoonPanelProps) {
             <Loader2
               size={15}
               strokeWidth={1.75}
-              className={loading ? "icon-btn busy" : undefined}
+              className={loading ? "icon-spin" : undefined}
             />
           </button>
           <button

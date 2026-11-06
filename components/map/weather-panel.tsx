@@ -11,7 +11,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Loader2, MapPin, Plus, Search, Trash2, X } from "lucide-react";
+import { Loader2, MapPin, Plus, RefreshCw, Trash2, X } from "lucide-react";
 import { useMap } from "./map-context";
 import { searchCities, type CityInfo } from "@/lib/data/china-cities";
 import {
@@ -173,9 +173,9 @@ export function WeatherPanel({ open, onClose }: WeatherPanelProps) {
             aria-label="刷新全部"
           >
             {busy ? (
-              <Loader2 size={15} strokeWidth={1.75} className="icon-btn busy" />
+              <Loader2 size={15} strokeWidth={1.75} className="icon-spin" />
             ) : (
-              <Search size={15} strokeWidth={1.75} />
+              <RefreshCw size={15} strokeWidth={1.75} />
             )}
           </button>
           <button
@@ -279,7 +279,7 @@ export function WeatherPanel({ open, onClose }: WeatherPanelProps) {
 
                   {state?.loading && !weather && (
                     <div className="weather-loading">
-                      <Loader2 size={14} strokeWidth={1.75} className="icon-btn busy" />
+                      <Loader2 size={14} strokeWidth={1.75} className="icon-spin" />
                       加载中…
                     </div>
                   )}

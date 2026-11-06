@@ -10,7 +10,7 @@
  *   MapLibre 无法直接消费。
  */
 
-import { useCallback } from "react";
+import { useCallback, useEffect } from "react";
 import { Mountain, Tags, Triangle } from "lucide-react";
 import { useMap } from "./map-context";
 import { LAYER_IDS } from "@/lib/map/basemaps";
@@ -105,22 +105,31 @@ export function LayerSwitch({
     [map, ready, onAnnotationChange]
   );
 
+  /**
+   * 应用 3D 地形
+   *
+   * 由受控的 terrain 属性驱动，而不是只在点击按钮时执行 ——
+   * 这样「默认开启 3D 地形」这种初始状态也能真正作用到地图上。
+   */
+  useEffect(() => {
+    if (!map || !ready) return;
+    try {
+      if (terrain) {
+        ensureDemSource(map);
+        map.setTerrain({ source: DEM_SOURCE_ID, exaggeration: 1.2 });
+      } else {
+        map.setTerrain(null);
+      }
+    } catch (err) {
+      console.error("[map] 切换 3D 地形失败:", err);
+    }
+  }, [map, ready, terrain]);
+
   const handleTerrain = useCallback(
     (next: boolean) => {
-      if (!map || !ready) return;
-      try {
-        if (next) {
-          ensureDemSource(map);
-          map.setTerrain({ source: DEM_SOURCE_ID, exaggeration: 1.2 });
-        } else {
-          map.setTerrain(null);
-        }
-        onTerrainChange(next);
-      } catch (err) {
-        console.error("[map] 切换 3D 地形失败:", err);
-      }
+      onTerrainChange(next);
     },
-    [map, ready, onTerrainChange]
+    [onTerrainChange]
   );
 
   return (

@@ -71,7 +71,7 @@ export default function HomePage() {
   const [basemap, setBasemap] = useState<BasemapKind>("imagery");
   const [hillshade, setHillshade] = useState(false);
   const [annotation, setAnnotation] = useState(true);
-  const [terrain, setTerrain] = useState(false);
+  const [terrain, setTerrain] = useState(true);
   const [activePanel, setActivePanel] = useState<PanelKind | null>(null);
 
   // 支持用 URL 参数直接进入指定视图，方便分享：

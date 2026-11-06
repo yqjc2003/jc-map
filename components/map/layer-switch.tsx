@@ -11,6 +11,7 @@
  */
 
 import { useCallback } from "react";
+import { Mountain, Tags, Triangle } from "lucide-react";
 import { useMap } from "./map-context";
 import { LAYER_IDS } from "@/lib/map/basemaps";
 
@@ -123,34 +124,39 @@ export function LayerSwitch({
   );
 
   return (
-    <div className="switch-group" role="group" aria-label="图层">
-      <span className="switch-group-label">图层</span>
+    <div className="icon-group" role="group" aria-label="图层">
       <button
         type="button"
-        className={hillshade ? "switch-btn active" : "switch-btn"}
+        className={hillshade ? "icon-btn active" : "icon-btn"}
         disabled={!ready}
         onClick={() => handleHillshade(!hillshade)}
-        title="天地图地形晕渲（ter_w）"
+        title="地形晕渲（天地图 ter_w）"
+        aria-label="地形晕渲"
+        aria-pressed={hillshade}
       >
-        晕渲
+        <Mountain size={16} strokeWidth={1.75} />
       </button>
       <button
         type="button"
-        className={annotation ? "switch-btn active" : "switch-btn"}
+        className={annotation ? "icon-btn active" : "icon-btn"}
         disabled={!ready}
         onClick={() => handleAnnotation(!annotation)}
-        title="天地图地名注记（cia / cva）"
+        title="地名注记（天地图 cia / cva）"
+        aria-label="地名注记"
+        aria-pressed={annotation}
       >
-        注记
+        <Tags size={16} strokeWidth={1.75} />
       </button>
       <button
         type="button"
-        className={terrain ? "switch-btn active" : "switch-btn"}
+        className={terrain ? "icon-btn active" : "icon-btn"}
         disabled={!ready}
         onClick={() => handleTerrain(!terrain)}
         title="3D 地形（栅格 DEM 高程）"
+        aria-label="3D 地形"
+        aria-pressed={terrain}
       >
-        3D地形
+        <Triangle size={16} strokeWidth={1.75} />
       </button>
     </div>
   );

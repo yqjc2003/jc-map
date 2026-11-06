@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import "maplibre-gl/dist/maplibre-gl.css";
 import "./globals.css";
 
@@ -16,16 +15,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="zh-CN">
-      <body>
-        <nav className="navbar">
-          <Link href="/" className="navbar-brand">
-            JC Map
-          </Link>
-          <div className="navbar-spacer" />
-          <div className="navbar-info">MapLibre GL JS · 2D / 倾斜 / 球体</div>
-        </nav>
-        {children}
-      </body>
+      <body>{children}</body>
     </html>
   );
 }

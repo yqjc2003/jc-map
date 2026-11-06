@@ -10,6 +10,7 @@
  */
 
 import { useEffect, useState } from "react";
+import { Map as MapIcon, Satellite } from "lucide-react";
 import { useMap } from "./map-context";
 import { LAYER_IDS } from "@/lib/map/basemaps";
 
@@ -52,24 +53,28 @@ export function BasemapSwitch({ value, onChange }: BasemapSwitchProps) {
   }, [map, ready, value]);
 
   return (
-    <div className="switch-group" role="group" aria-label="底图">
-      <span className="switch-group-label">底图</span>
+    <div className="icon-group" role="group" aria-label="底图">
       <button
         type="button"
-        className={value === "imagery" ? "switch-btn active" : "switch-btn"}
+        className={value === "imagery" ? "icon-btn active" : "icon-btn"}
         disabled={!ready}
         onClick={() => onChange("imagery")}
+        title="卫星影像底图"
+        aria-label="卫星影像底图"
+        aria-pressed={value === "imagery"}
       >
-        影像
+        <Satellite size={16} strokeWidth={1.75} />
       </button>
       <button
         type="button"
-        className={value === "vector" ? "switch-btn active" : "switch-btn"}
+        className={value === "vector" ? "icon-btn active" : "icon-btn"}
         disabled={!ready || !hasVector}
-        title={hasVector ? "切换到矢量底图" : "当前使用回退影像源，无矢量底图"}
+        title={hasVector ? "矢量底图" : "当前使用回退影像源，无矢量底图"}
+        aria-label="矢量底图"
+        aria-pressed={value === "vector"}
         onClick={() => onChange("vector")}
       >
-        矢量
+        <MapIcon size={16} strokeWidth={1.75} />
       </button>
     </div>
   );

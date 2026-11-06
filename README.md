@@ -10,9 +10,12 @@
 - **天地图底图** — 卫星影像、矢量底图、地形晕渲、地名注记，栅格底图在球体投影下同样出图
 - **图层开关** — 晕渲 / 注记 / 3D 地形（栅格 DEM 驱动真实高程）
 - **天地图服务面板** — 搜索、路线（驾车 / 步行 / 公交）、行政区划、静态地图导出四个页签
+- **城市天气** — 按城市名检索（内置主要城市列表），展示实况 + 3 日预报；选择记录缓存在浏览器 localStorage，**最多 5 个城市**
+- **台风路径** — 默认关闭；打开时调用中国气象局台风网接口，绘制路径线（按强度逐段着色）与观测点，可点选查看气压 / 风速
 - **地图点击逆地理编码** — 点地图任意位置弹出地址气泡
 - **自动回退** — 天地图域名白名单未配置时自动切到 Esri World Imagery，界面给出明确提示，地图不会白屏
 - **URL 参数直达** — `?view=globe`、`?basemap=vector` 可直接进入指定视图，方便分享
+- **全图标工具栏** — 右上角所有切换项使用 lucide-react 图标（无文字按钮）
 
 ## 技术栈
 
@@ -113,29 +116,72 @@ cp .env.local.example .env.local
 
 > **坐标系提醒**：天地图各接口返回的经纬度是 **WGS84（CGCS2000）**，与 MapLibre 使用的坐标系一致，**不需要也不能**再做 GCJ02 ↔ WGS84 转换，否则会产生 50m~1km 的偏移。
 
+## 天气与台风数据源
+
+这两个模块**不走天地图**，各自使用独立的公开数据源：
+
+| 模块 | 数据源 | 说明 |
+|------|--------|------|
+| 城市天气 | [open-meteo](https://open-meteo.com/) `https://api.open-meteo.com/v1/forecast` | 免 key、CORS 开放。返回 WMO 天气码，由 `lib/api/weather.ts` 映射成中文描述与图标 |
+| 台风路径 | [中国气象局台风网](https://typhoon.nmc.cn/) `https://typhoon.nmc.cn/weatherservice/typhoon/jsons` | 免 key，但返回 **JSONP**，因此经 `app/api/typhoon/*` 路由代理剥离后返回纯 JSON |
+
+**为什么不用 wttr.in**：实测它按坐标查询时返回 `HTTP 500`（上游 opencage 报错），且 `lang_zh` 的描述实际仍是英文。open-meteo 稳定且 WMO 码表标准。
+
+**天地图域名白名单不影响这两个模块** —— 它们走的是各自的域名。
+
+### 天气城市缓存
+
+- 城市列表存在 `localStorage` 的 `jc-map:weather-cities`，**上限 5 个**，超出时淘汰最早添加的并提示
+- 天气数据存在 `jc-map:weather-data`，TTL 10 分钟，切回面板不必重新请求
+- 隐私模式下 `localStorage` 不可用时静默降级（功能仍可用，只是不缓存）
+
+### 台风路径图层
+
+- 路径线**逐段着色**：每两个相邻观测点一段，颜色取前一个观测点当时的强度等级（热带低压 → 超强台风 六档配色）
+- 观测点小圆点按当时强度着色，最后一个点（当前位置）加白色描边加大
+- 点击观测点弹出气泡：时间 / 气压 / 风速
+- 台风列表通过 `app/api/typhoon/list` 代理，默认取当年，活跃台风排最前，其次按路径末点时间倒序
+
 ## 项目结构
 
 ```
 jc-map/
 ├── app/
-│   ├── layout.tsx                # 根布局（导航栏 + MapLibre CSS）
-│   ├── page.tsx                  # 主页面（视图/底图/图层切换 + 服务面板）
-│   └── globals.css               # 全局样式（深色主题）
+│   ├── layout.tsx                # 根布局（MapLibre CSS，无导航栏）
+│   ├── page.tsx                  # 主页面（图标工具栏 + 三种抽屉面板）
+│   ├── globals.css               # 全局样式（深色主题）
+│   └── api/typhoon/              # 台风接口代理（剥离 JSONP）
+│       ├── list/route.ts
+│       └── detail/route.ts
 ├── components/map/
 │   ├── map-view.tsx              # Map 实例创建、worker 注入、点击交互
 │   ├── map-context.ts            # MapContext + useMap()
+│   ├── toolbar.tsx               # 右上角图标工具栏
 │   ├── projection-switch.tsx     # 2D / 倾斜 / 球体
 │   ├── basemap-switch.tsx        # 影像 / 矢量
 │   ├── layer-switch.tsx          # 晕渲 / 注记 / 3D 地形
-│   └── service-panel.tsx         # 天地图服务面板（搜索/路线/行政/导出）
-├── lib/map/
-│   ├── basemaps.ts               # 天地图 WMTS 源、Esri 回退、可用性探测
-│   ├── map-config.ts             # 默认视角、投影档位常量
-│   ├── layers.ts                 # 业务图层（点位/路线/行政区划）GeoJSON 工具
-│   ├── wkt.ts                    # WKT → GeoJSON（行政区划轮廓）
-│   └── tianditu/
-│       ├── api.ts                # 天地图 Web 服务客户端
-│       └── types.ts              # 接口类型定义
+│   ├── service-panel.tsx         # 天地图服务面板（搜索/路线/行政/导出）
+│   ├── weather-panel.tsx         # 城市天气面板（检索 / 缓存 / 预报）
+│   └── typhoon-panel.tsx         # 台风路径面板
+├── lib/
+│   ├── api/
+│   │   ├── weather.ts            # open-meteo 客户端 + WMO 天气码映射
+│   │   └── typhoon.ts            # 台风列表 / 详情客户端
+│   ├── data/china-cities.ts      # 主要城市坐标与检索
+│   ├── nmc/                      # 中国气象局台风网
+│   │   ├── nmc-config.ts         # 请求 URL / 超时 / 请求头
+│   │   ├── typhoon-parser.ts     # JSONP + 数组格式解析
+│   │   └── types.ts              # 台风类型与强度等级配色
+│   ├── weather-cache.ts          # localStorage 城市列表（上限 5）与天气缓存
+│   └── map/
+│       ├── basemaps.ts           # 天地图 WMTS 源、Esri 回退、可用性探测
+│       ├── map-config.ts         # 默认视角、投影档位常量
+│       ├── layers.ts             # 业务图层（点位/路线/行政区划）GeoJSON 工具
+│       ├── typhoon-layers.ts     # 台风路径图层（逐段着色）
+│       ├── wkt.ts                # WKT → GeoJSON（行政区划轮廓）
+│       └── tianditu/
+│           ├── api.ts            # 天地图 Web 服务客户端
+│           └── types.ts          # 接口类型定义
 ├── scripts/
 │   └── copy-maplibre-assets.js   # postinstall 拷贝 MapLibre worker
 ├── public/maplibre/              # MapLibre worker（自动生成，gitignore）

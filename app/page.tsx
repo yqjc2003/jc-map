@@ -5,10 +5,8 @@
  *
  * 只负责地图外壳：
  * - MapLibre 地图（天地图底图）
- * - 投影切换（2D / 倾斜 / 球体）
- * - 底图切换（影像 / 矢量）
- * - 图层开关（晕渲 / 注记 / 3D 地形）
- * - 天地图服务面板（搜索 / 路线 / 行政 / 导出）
+ * - 右上角图标工具栏（投影 / 底图 / 图层 / 面板入口）
+ * - 左侧抽屉面板（天地图服务 / 城市天气 / 台风路径）
  *
  * 业务图层接入点：在 <MapView> 内作为 children 挂载，
  * 通过 useMap() 拿到 map 实例后调用 map.addSource / map.addLayer。
@@ -16,10 +14,10 @@
 
 import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
-import { ProjectionSwitch } from "@/components/map/projection-switch";
-import { BasemapSwitch, type BasemapKind } from "@/components/map/basemap-switch";
-import { LayerSwitch } from "@/components/map/layer-switch";
+import { Toolbar, type PanelKind } from "@/components/map/toolbar";
 import { ServicePanel } from "@/components/map/service-panel";
+import { WeatherPanel } from "@/components/map/weather-panel";
+import { TyphoonPanel } from "@/components/map/typhoon-panel";
 import { useMap } from "@/components/map/map-context";
 import {
   DEFAULT_PROJECTION_MODE,
@@ -27,6 +25,7 @@ import {
   type ProjectionMode,
 } from "@/lib/map/map-config";
 import { hasTiandituKey, MISSING_KEY_NOTICE } from "@/lib/map/basemaps";
+import type { BasemapKind } from "@/components/map/basemap-switch";
 
 const MapView = dynamic(() => import("@/components/map/map-view"), {
   ssr: false,
@@ -76,7 +75,7 @@ export default function HomePage() {
   const [hillshade, setHillshade] = useState(false);
   const [annotation, setAnnotation] = useState(true);
   const [terrain, setTerrain] = useState(false);
-  const [panelOpen, setPanelOpen] = useState(false);
+  const [activePanel, setActivePanel] = useState<PanelKind | null>(null);
 
   // 支持用 URL 参数直接进入指定视图，方便分享：
   //   ?view=2d|tilt|globe    &basemap=imagery|vector
@@ -96,29 +95,36 @@ export default function HomePage() {
   return (
     <main className="page-main">
       <MapView>
-        <div className="map-toolbar">
-          <ProjectionSwitch mode={mode} onChange={setMode} />
-          <BasemapSwitch value={basemap} onChange={setBasemap} />
-          <LayerSwitch
-            hillshade={hillshade}
-            onHillshadeChange={setHillshade}
-            annotation={annotation}
-            onAnnotationChange={setAnnotation}
-            terrain={terrain}
-            onTerrainChange={setTerrain}
-          />
-          <div className="switch-group">
-            <button
-              type="button"
-              className={panelOpen ? "switch-btn active" : "switch-btn"}
-              onClick={() => setPanelOpen((v) => !v)}
-            >
-              天地图服务
-            </button>
-          </div>
-        </div>
+        <Toolbar
+          mode={mode}
+          onModeChange={setMode}
+          basemap={basemap}
+          onBasemapChange={setBasemap}
+          hillshade={hillshade}
+          onHillshadeChange={setHillshade}
+          annotation={annotation}
+          onAnnotationChange={setAnnotation}
+          terrain={terrain}
+          onTerrainChange={setTerrain}
+          activePanel={activePanel}
+          onPanelChange={setActivePanel}
+        />
 
-        <ServicePanel open={panelOpen} onClose={() => setPanelOpen(false)} />
+        <ServicePanel
+          open={activePanel === "services"}
+          onClose={() => setActivePanel(null)}
+        />
+
+        <WeatherPanel
+          open={activePanel === "weather"}
+          onClose={() => setActivePanel(null)}
+        />
+
+        {/* 台风面板默认关闭；打开时才请求台风路径接口 */}
+        <TyphoonPanel
+          open={activePanel === "typhoon"}
+          onClose={() => setActivePanel(null)}
+        />
 
         <MapStatus mode={mode} basemap={basemap} terrain={terrain} />
       </MapView>

@@ -13,12 +13,20 @@
  */
 
 import { useEffect } from "react";
+import { Diamond, Globe, Square, type LucideIcon } from "lucide-react";
 import { useMap } from "./map-context";
 import {
   PROJECTION_MODES,
   PROJECTION_ANIMATION_DURATION,
   type ProjectionMode,
 } from "@/lib/map/map-config";
+
+/** 各档位对应的图标 */
+const MODE_ICONS: Record<ProjectionMode, LucideIcon> = {
+  "2d": Square,
+  tilt: Diamond,
+  globe: Globe,
+};
 
 interface ProjectionSwitchProps {
   /** 当前档位 */
@@ -51,20 +59,22 @@ export function ProjectionSwitch({ mode, onChange }: ProjectionSwitchProps) {
   }, [map, ready, mode]);
 
   return (
-    <div className="switch-group" role="group" aria-label="投影模式">
-      <span className="switch-group-label">视图</span>
+    <div className="icon-group" role="group" aria-label="投影模式">
       {Object.entries(PROJECTION_MODES).map(([key, config]) => {
         const isActive = mode === key;
+        const Icon = MODE_ICONS[key as ProjectionMode];
         return (
           <button
             key={key}
             type="button"
-            className={isActive ? "switch-btn active" : "switch-btn"}
+            className={isActive ? "icon-btn active" : "icon-btn"}
             disabled={!ready}
             onClick={() => onChange(key as ProjectionMode)}
-            title={`${config.label}（${config.projection.type}）`}
+            title={config.label}
+            aria-label={config.label}
+            aria-pressed={isActive}
           >
-            {config.label}
+            <Icon size={16} strokeWidth={1.75} />
           </button>
         );
       })}

@@ -62,40 +62,12 @@ a {
   text-decoration: none;
 }
 
-/* ===== 导航栏 ===== */
-.navbar {
-  display: flex;
-  align-items: center;
-  gap: 1.5rem;
-  height: 52px;
-  padding: 0 1.25rem;
-  background: var(--bg-surface);
-  border-bottom: 1px solid var(--border);
-  z-index: 1000;
-  position: relative;
-}
-
-.navbar-brand {
-  font-size: 1.1rem;
-  font-weight: 700;
-  color: var(--accent);
-  letter-spacing: 0.05em;
-}
-
-.navbar-spacer {
-  flex: 1;
-}
-
-.navbar-info {
-  font-size: 0.75rem;
-  color: var(--text-dim);
-}
-
 /* ===== 主页面 ===== */
 .page-main {
   position: relative;
   width: 100%;
-  height: calc(100vh - 52px);
+  height: 100vh;
+  height: 100dvh;
   overflow: hidden;
 }
 
@@ -234,6 +206,53 @@ a {
 .switch-btn:disabled {
   opacity: 0.45;
   cursor: not-allowed;
+}
+
+/* ===== 图标工具栏 ===== */
+.icon-group {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  background: var(--bg-overlay);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(8px);
+}
+
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: all var(--transition);
+}
+
+.icon-btn:hover:not(:disabled) {
+  color: var(--text);
+  background: var(--bg-surface-hover);
+}
+
+.icon-btn.active {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.icon-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.icon-btn.busy {
+  animation: spin 1s linear infinite;
 }
 
 /* ===== 状态条 ===== */
@@ -555,6 +574,197 @@ a {
   color: var(--accent);
 }
 
+/* ===== 面板头部操作区 ===== */
+.panel-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+/* ===== 天气面板 ===== */
+.weather-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.weather-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0.625rem 0.6875rem;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.weather-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.weather-card-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  color: var(--text);
+  font-size: 0.8125rem;
+  font-family: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color var(--transition);
+}
+
+.weather-card-name:hover {
+  color: var(--accent);
+}
+
+.weather-card-province {
+  margin-left: 2px;
+  font-weight: 400;
+  font-size: 0.6875rem;
+  color: var(--text-dim);
+}
+
+.weather-loading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.75rem;
+  color: var(--text-dim);
+}
+
+.weather-error {
+  font-size: 0.75rem;
+  color: #fca5a5;
+}
+
+.weather-now {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.weather-temp {
+  font-size: 1.75rem;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.weather-unit {
+  margin-left: 2px;
+  font-size: 0.875rem;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.weather-desc {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+}
+
+.weather-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 10px;
+}
+
+.weather-metrics div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.weather-metrics dt {
+  font-size: 0.6875rem;
+  color: var(--text-dim);
+}
+
+.weather-metrics dd {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.weather-forecast {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+
+.weather-forecast li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.weather-day {
+  min-width: 40px;
+  color: var(--text-dim);
+}
+
+.weather-range {
+  margin-left: auto;
+}
+
+/* ===== 台风面板 ===== */
+.typhoon-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0.375rem 0.5rem;
+  background: var(--bg-surface);
+  border-left: 2px solid var(--accent);
+  border-radius: var(--radius-sm);
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.typhoon-list .service-list-item.active {
+  background: var(--bg-surface-hover);
+  border-color: var(--accent);
+}
+
+.typhoon-list .service-list-item strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.typhoon-badge {
+  padding: 1px 5px;
+  background: rgba(220, 38, 38, 0.18);
+  border: 1px solid rgba(220, 38, 38, 0.45);
+  border-radius: 999px;
+  font-size: 0.625rem;
+  font-weight: 500;
+  color: #fca5a5;
+}
+
+.typhoon-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 5px;
+  border-radius: 50%;
+  vertical-align: middle;
+}
+
 /* ===== 地图气泡 ===== */
 .map-popup {
   display: flex;
@@ -605,15 +815,16 @@ a {
     max-width: calc(100% - 16px);
   }
 
-  .navbar-info {
-    display: none;
-  }
-
   .service-panel {
     top: 8px;
     left: 8px;
     right: 8px;
     width: auto;
     max-height: 60%;
+  }
+
+  .icon-btn {
+    width: 28px;
+    height: 28px;
   }
 }

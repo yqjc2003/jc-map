@@ -15,6 +15,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Popup } from "maplibre-gl";
+import { X } from "lucide-react";
 import type { Map as MapLibreMap } from "maplibre-gl";
 import { useMap } from "./map-context";
 import * as tdt from "@/lib/map/tianditu/api";
@@ -527,7 +528,7 @@ export function ServicePanel({ open, onClose }: ServicePanelProps) {
           onClick={onClose}
           aria-label="关闭面板"
         >
-          ×
+          <X size={16} strokeWidth={1.75} />
         </button>
       </header>
 

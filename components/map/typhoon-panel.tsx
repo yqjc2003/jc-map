@@ -59,26 +59,6 @@ export function TyphoonPanel({ open, onClose }: TyphoonPanelProps) {
   /** 当前选中的台风 */
   const selected = records.find((r) => r.id === selectedId) ?? null;
 
-  /* ---------------- 视野定位 ---------------- */
-
-  /** 让地图视野包含某个台风的完整路径 */
-  const flyToRecord = useCallback(
-    (record: TyphoonRecord) => {
-      if (!map || record.track.length === 0) return;
-
-      const lons = record.track.map((p) => p.lon);
-      const lats = record.track.map((p) => p.lat);
-      map.fitBounds(
-        [
-          [Math.min(...lons), Math.min(...lats)],
-          [Math.max(...lons), Math.max(...lats)],
-        ],
-        { padding: 60, duration: 900 }
-      );
-    },
-    [map]
-  );
-
   /* ---------------- 开关：打开时拉数据，关闭时清理 ---------------- */
 
   const load = useCallback(async () => {
@@ -94,7 +74,7 @@ export function TyphoonPanel({ open, onClose }: TyphoonPanelProps) {
       setRecords(list);
       // 默认选中活跃台风，没有活跃台风则选中最近的一个
       // 注意：这里只画路径，不动地图视角 —— 打开面板不应该把用户
-      // 从当前浏览的位置拽走，需要定位时在列表里点台风即可
+      // 从当前浏览的位置拽走
       const active = list.find((r) => r.active);
       const target = active ?? list[0];
       setSelectedId(target.id);
@@ -172,11 +152,10 @@ export function TyphoonPanel({ open, onClose }: TyphoonPanelProps) {
     };
   }, [map, ready, open]);
 
-  /* ---------------- 选中并定位 ---------------- */
+  /* ---------------- 选中台风（只切换路径，不动视角） ---------------- */
 
   const handleSelect = (record: TyphoonRecord) => {
     setSelectedId(record.id);
-    flyToRecord(record);
   };
 
   if (!open) return null;

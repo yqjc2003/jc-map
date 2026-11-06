@@ -38,33 +38,30 @@ const MapView = dynamic(() => import("@/components/map/map-view"), {
 });
 
 /**
- * 左下角状态条
+ * 左下角提示条
  *
- * 渲染在 <MapView> 内部，因此可以读到 MapContext 里的提示信息
- * （例如天地图域名白名单未配置时的回退提示）。
+ * 平时不显示（投影 / 底图状态已经由右上角工具栏的图标表达了），
+ * 只有出问题时才出现：天地图 key 未配置、域名白名单不匹配等。
+ *
+ * 渲染在 <MapView> 内部，因此可以读到 MapContext 里的提示信息。
  */
-function MapStatus({
-  mode,
-  basemap,
-  terrain,
-}: {
-  mode: ProjectionMode;
-  basemap: BasemapKind;
-  terrain: boolean;
-}) {
+function MapStatus() {
   const { notice } = useMap();
+
+  const warnings = [
+    !hasTiandituKey ? MISSING_KEY_NOTICE : null,
+    notice,
+  ].filter((text): text is string => Boolean(text));
+
+  if (warnings.length === 0) return null;
 
   return (
     <div className="map-status">
-      <span>
-        {PROJECTION_MODES[mode].label} ·{" "}
-        {basemap === "imagery" ? "卫星影像" : "矢量"}
-        {terrain ? " · 3D 地形" : ""}
-      </span>
-      {!hasTiandituKey && (
-        <span className="map-status-warn">{MISSING_KEY_NOTICE}</span>
-      )}
-      {notice && <span className="map-status-warn">{notice}</span>}
+      {warnings.map((text) => (
+        <span key={text} className="map-status-warn">
+          {text}
+        </span>
+      ))}
     </div>
   );
 }
@@ -126,7 +123,7 @@ export default function HomePage() {
           onClose={() => setActivePanel(null)}
         />
 
-        <MapStatus mode={mode} basemap={basemap} terrain={terrain} />
+        <MapStatus />
       </MapView>
     </main>
   );

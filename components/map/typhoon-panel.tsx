@@ -93,16 +93,17 @@ export function TyphoonPanel({ open, onClose }: TyphoonPanelProps) {
       }
       setRecords(list);
       // 默认选中活跃台风，没有活跃台风则选中最近的一个
+      // 注意：这里只画路径，不动地图视角 —— 打开面板不应该把用户
+      // 从当前浏览的位置拽走，需要定位时在列表里点台风即可
       const active = list.find((r) => r.active);
       const target = active ?? list[0];
       setSelectedId(target.id);
-      flyToRecord(target);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
       setLoading(false);
     }
-  }, [flyToRecord]);
+  }, []);
 
   useEffect(() => {
     if (!map || !ready) return;

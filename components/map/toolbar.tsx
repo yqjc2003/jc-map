@@ -10,7 +10,7 @@
  * - 面板入口（天地图服务 / 天气 / 台风 / 限飞区）
  */
 
-import { CloudSun, MapPinned, ShieldAlert, Tornado } from "lucide-react";
+import { CloudSun, MapPinned, Plane, Tornado } from "lucide-react";
 import { ProjectionSwitch } from "./projection-switch";
 import { BasemapSwitch, type BasemapKind } from "./basemap-switch";
 import { LayerSwitch } from "./layer-switch";
@@ -108,7 +108,7 @@ export function Toolbar({
           aria-label="限飞区查询"
           aria-pressed={activePanel === "nfz"}
         >
-          <ShieldAlert size={16} strokeWidth={1.75} />
+          <Plane size={16} strokeWidth={1.75} />
         </button>
       </div>
     </div>

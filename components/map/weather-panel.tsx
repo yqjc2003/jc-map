@@ -12,8 +12,9 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Loader2, MapPin, Plus, RefreshCw, Trash2, X } from "lucide-react";
+import { Loader2, MapPin, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { useMap } from "./map-context";
+import { PanelFrame } from "./panel-frame";
 import { searchCities, isSameCity, type CityInfo } from "@/lib/data/china-cities";
 import {
   describeWeather,
@@ -231,35 +232,27 @@ export function WeatherPanel({ open, onClose }: WeatherPanelProps) {
   if (!open) return null;
 
   return (
-    <aside className="service-panel" aria-label="天气">
-      <header className="service-panel-header">
-        <h3>城市天气</h3>
-        <div className="panel-header-actions">
-          <button
-            type="button"
-            className="icon-btn"
-            onClick={handleRefresh}
-            disabled={busy || cities.length === 0}
-            title="刷新全部"
-            aria-label="刷新全部"
-          >
-            {busy ? (
-              <Loader2 size={15} strokeWidth={1.75} className="icon-spin" />
-            ) : (
-              <RefreshCw size={15} strokeWidth={1.75} />
-            )}
-          </button>
-          <button
-            type="button"
-            className="btn-close"
-            onClick={onClose}
-            aria-label="关闭面板"
-          >
-            <X size={16} strokeWidth={1.75} />
-          </button>
-        </div>
-      </header>
-
+    <PanelFrame
+      label="天气"
+      title="城市天气"
+      onClose={onClose}
+      actions={
+        <button
+          type="button"
+          className="icon-btn"
+          onClick={handleRefresh}
+          disabled={busy || cities.length === 0}
+          title="刷新全部"
+          aria-label="刷新全部"
+        >
+          {busy ? (
+            <Loader2 size={15} strokeWidth={1.75} className="icon-spin" />
+          ) : (
+            <RefreshCw size={15} strokeWidth={1.75} />
+          )}
+        </button>
+      }
+    >
       {error && <div className="service-error">{error}</div>}
 
       <div className="service-panel-body">
@@ -445,6 +438,6 @@ export function WeatherPanel({ open, onClose }: WeatherPanelProps) {
           </div>
         </section>
       </div>
-    </aside>
+    </PanelFrame>
   );
 }

@@ -23,6 +23,12 @@
   --shadow: 0 4px 24px rgba(0, 0, 0, 0.4);
   --transition: 0.2s ease;
 
+  /* 深色主题：让 iOS 的滚动条、表单控件、滚动 overscroll 都跟着变暗 */
+  color-scheme: dark;
+
+  /* 移动端底部留给天地图版权信息的高度（版权控件在左下角） */
+  --attrib-gap: 40px;
+
   /* MapLibre 内置控件的深色适配 */
   --maplibre-ctrl-bg: rgba(19, 24, 38, 0.9);
   --maplibre-ctrl-bg-hover: #1c2336;
@@ -46,6 +52,27 @@ html,
 body {
   height: 100%;
   overflow: hidden;
+  /* iOS Safari 下拉会触发整页刷新，地图应用里必须禁掉 */
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/**
+ * 触摸交互基础
+ *
+ * touch-action: manipulation 去掉移动浏览器点击按钮时的 300ms 延迟，
+ * 同时避免双击缩放；-webkit-tap-highlight-color 去掉点击时的蓝色方块。
+ */
+button,
+a,
+input,
+textarea,
+select,
+[role="button"],
+.service-list-item,
+.service-tab {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
 
 body {
@@ -88,13 +115,31 @@ a {
 }
 
 /* MapLibre 控件微调 */
+
+/* 版权信息在左下角，深色适配（天地图要求必须展示，不能隐藏） */
+.maplibregl-ctrl-bottom-left {
+  z-index: 20;
+}
+
+.maplibregl-ctrl-attrib,
 .maplibregl-ctrl-attrib.maplibregl-compact {
-  background: var(--bg-overlay);
+  background: rgba(10, 14, 23, 0.78);
+  color: var(--text-muted);
+  font-size: 11px;
+  border-radius: 6px;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.maplibregl-ctrl-attrib a,
+.maplibregl-ctrl-attrib a:visited {
   color: var(--text-muted);
 }
 
-.maplibregl-ctrl-attrib a {
-  color: var(--text-muted);
+/* 折叠成 ⓘ 按钮时的底色 */
+.maplibregl-ctrl-attrib-button,
+.maplibregl-ctrl-attrib.maplibregl-compact-show .maplibregl-ctrl-attrib-button {
+  background-color: rgba(10, 14, 23, 0.78);
 }
 
 /* ===== 加载 / 错误状态 ===== */
@@ -263,7 +308,8 @@ a {
 /* ===== 状态条 ===== */
 .map-status {
   position: absolute;
-  bottom: 12px;
+  /* 抬到左下角版权信息的上方，两者不重叠 */
+  bottom: 44px;
   left: 12px;
   display: flex;
   flex-direction: column;
@@ -308,6 +354,32 @@ a {
   justify-content: space-between;
   padding: 0.75rem 0.875rem;
   border-bottom: 1px solid var(--border);
+}
+
+/**
+ * 底部抽屉的拖拽把手
+ *
+ * 桌面端隐藏；移动端显示成一个灰色小横条，
+ * 往下拖动可以直接关闭抽屉（iOS 上最顺手的关闭手势）。
+ */
+.service-panel-grab {
+  display: none;
+  flex: none;
+  height: 22px;
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.service-panel-grab::after {
+  content: "";
+  display: block;
+  width: 38px;
+  height: 4px;
+  margin: 9px auto 0;
+  border-radius: 999px;
+  background: var(--border-strong);
 }
 
 .service-panel-header h3 {
@@ -379,6 +451,9 @@ a {
 .service-panel-body {
   flex: 1;
   overflow-y: auto;
+  /* 列表滚到底不要带动地图 / 触发页面回弹 */
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
 }
 
 .service-section {
@@ -468,10 +543,12 @@ a {
 }
 
 .service-btn.primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   background: var(--accent);
   border-color: var(--accent);
   color: #ffffff;
-  justify-content: center;
 }
 
 .service-btn.primary:hover:not(:disabled) {
@@ -509,6 +586,30 @@ a {
   gap: 4px;
   max-height: 220px;
   overflow-y: auto;
+}
+
+/* 滚动条：桌面端做成细窄暗色条，不抢视觉 */
+.service-panel-body,
+.service-list {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+.service-panel-body::-webkit-scrollbar,
+.service-list::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.service-panel-body::-webkit-scrollbar-thumb,
+.service-list::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 999px;
+}
+
+.service-panel-body::-webkit-scrollbar-track,
+.service-list::-webkit-scrollbar-track {
+  background: transparent;
 }
 
 .service-list-item {
@@ -794,14 +895,14 @@ a {
 
 /* ===== 定位按钮（右下角） =====
  *
- * 桌面端放在 MapLibre 版权控件（右下角，约 30px 高）的上方；
- * 移动端底部抽屉会盖住这个位置，所以抽屉底部留出 44px，
+ * 版权信息移到了左下角，所以右下角空出来了，定位按钮直接贴在右下角；
+ * 移动端底部抽屉会盖住这个位置，所以抽屉底部留出 56px，
  * 让定位按钮浮在抽屉的空白处而不是压在内容上。
  */
 .map-locate {
   position: absolute;
   right: 12px;
-  bottom: 46px;
+  bottom: 16px;
   z-index: 35;
   display: flex;
   flex-direction: column;
@@ -931,51 +1032,104 @@ a {
 
 /* ===== 响应式 =====
  *
- * 移动端（≤768px）的布局要点：
+ * 两套断点，各管各的：
  *
- * 1. 面板改成**底部抽屉**（bottom sheet）
- *    原来面板在左上角并占满整行（left:8 / right:8），会把右上角的
- *    图标工具栏整个盖住，用户就没法切换投影 / 底图 / 面板了。
- *    改成贴底之后，工具栏始终可点。
- * 2. 底部留 30px 给天地图版权信息（maplibre 的 attribution 控件在右下角，
- *    天地图要求必须展示，不能被面板压住）。
- * 3. 输入框字号提到 16px：iOS Safari 对小于 16px 的输入框会在聚焦时
- *    自动放大页面，手机上表现就是「一碰输入框整个页面就糊了」。
- * 4. 安全区（刘海 /home 指示条）用 env(safe-area-inset-*) 让开，
- *    配合 layout.tsx 里的 viewportFit: "cover"。
+ * 1. max-width: 768px —— **手机竖屏布局**
+ *    面板从左上角悬浮卡片变成**底部抽屉**（bottom sheet）：
+ *    - 贴底放置，右上角的图标工具栏始终可点（贴左上会把工具栏整个盖住）
+ *    - 顶部有拖拽把手，向下拖动即可关闭
+ *    - 底部留出 --attrib-gap 给左下角的天地图版权信息（天地图要求必须展示）
+ *    - 定位按钮浮在抽屉底部预留的空白里，不压内容
+ * 2. pointer: coarse —— **所有触摸设备**（iPhone / iPad，包括 iPad 横屏）
+ *    按 Apple HIG 把可点区域放大到 40px 左右，输入框字号提到 16px
+ *    （iOS Safari 对小于 16px 的输入框会在聚焦时自动放大整个页面）。
+ *
+ * 安全区（刘海 / home 指示条）统一用 env(safe-area-inset-*) 让开，
+ * 配合 layout.tsx 里的 viewportFit: "cover"。
  */
 @media (max-width: 768px) {
+  /*
+   * 右上角工具栏（4 组按钮竖排）占掉的高度。
+   * 底部抽屉据此计算自己的最大高度，保证永远顶不到工具栏 ——
+   * 否则「限飞区查询」这类入口按钮会被抽屉盖住点不到。
+   *
+   * 注意必须写成 :root { } 规则：媒体查询里直接写裸声明会让
+   * Chrome 把后面那条选择器一起吞掉（整条规则失效）。
+   */
+  :root {
+    --toolbar-h: 210px;
+  }
+
   .map-toolbar {
     top: calc(8px + env(safe-area-inset-top, 0px));
     right: calc(8px + env(safe-area-inset-right, 0px));
     gap: 6px;
+    /* 各分组拉齐同宽，右上角形成整齐的一列而不是参差不齐 */
+    align-items: stretch;
+    /* 抽屉层叠上来时工具栏仍然可点 */
+    z-index: 40;
   }
 
-  /* 状态条挪到左上角，避免被底部抽屉压住 */
+  .icon-group {
+    justify-content: center;
+  }
+
+  /* 状态条挪到左上角，避免被底部抽屉压住；单行截断 */
   .map-status {
     top: calc(8px + env(safe-area-inset-top, 0px));
     left: calc(8px + env(safe-area-inset-left, 0px));
     bottom: auto;
-    max-width: calc(100% - 124px);
+    max-width: calc(100% - 200px);
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
     padding: 0.375rem 0.625rem;
     font-size: 0.75rem;
   }
 
+  .map-status-warn {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   .service-panel {
     top: auto;
-    bottom: calc(30px + env(safe-area-inset-bottom, 0px));
+    bottom: calc(var(--attrib-gap) + env(safe-area-inset-bottom, 0px));
     left: calc(8px + env(safe-area-inset-left, 0px));
     right: calc(8px + env(safe-area-inset-right, 0px));
     width: auto;
-    max-height: 62%;
+    /*
+     * 顶部永远停在工具栏下沿：面板底边在 attrib-gap 处，
+     * 高度 = 视口高 - 工具栏高 - attrib-gap。
+     */
+    max-height: min(
+      calc(100% - var(--toolbar-h) - var(--attrib-gap) - env(safe-area-inset-bottom, 0px)),
+      620px
+    );
+    border-radius: 14px;
     /* 给浮在抽屉右下的定位按钮留位置 */
-    padding-bottom: 44px;
+    padding-bottom: 56px;
+    transition: max-height 0.25s ease;
+  }
+
+  /* 显示拖拽把手 */
+  .service-panel-grab {
+    display: block;
+  }
+
+  /*
+   * 点选模式下把抽屉压矮，把地图让出来给用户点 ——
+   * 抽屉占满屏幕时根本没法点地图。
+   */
+  .service-panel.is-picking {
+    max-height: 34%;
   }
 
   /* 定位按钮浮在底部抽屉的空白处 */
   .map-locate {
     right: calc(8px + env(safe-area-inset-right, 0px));
-    bottom: calc(38px + env(safe-area-inset-bottom, 0px));
+    bottom: calc(42px + env(safe-area-inset-bottom, 0px));
   }
 
   .map-locate-btn {
@@ -993,22 +1147,23 @@ a {
     gap: 0.5rem;
   }
 
-  /* iOS 聚焦输入框时不再自动放大 */
-  .service-input {
-    font-size: 16px;
+  .service-list {
+    max-height: min(46vh, 420px);
   }
 
+  /* 触摸设备直接隐藏滚动条：滚动靠惯性，一条灰杠反而碍眼 */
+  .service-panel-body,
   .service-list {
-    max-height: 40vh;
+    scrollbar-width: none;
+  }
+
+  .service-panel-body::-webkit-scrollbar,
+  .service-list::-webkit-scrollbar {
+    display: none;
   }
 
   .weather-metrics {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .icon-btn {
-    width: 32px;
-    height: 32px;
   }
 
   /*
@@ -1032,14 +1187,117 @@ a {
   }
 }
 
+/* ===== 触摸设备（iPhone / iPad，含横屏） =====
+ *
+ * Apple HIG 建议可点区域至少 44pt，这里统一放到 40px（再加内边距够用），
+ * 同时把列表行、按钮、页签都做成「一碰就中」的尺寸。
+ */
+@media (pointer: coarse) {
+  .icon-btn {
+    width: 40px;
+    height: 40px;
+  }
+
+  .btn-close {
+    width: 36px;
+    height: 36px;
+  }
+
+  .map-locate-btn {
+    width: 40px;
+    height: 40px;
+  }
+
+  .service-btn {
+    min-height: 40px;
+    padding: 0.5rem 0.875rem;
+  }
+
+  .service-tab {
+    padding: 0.5625rem 0.5rem;
+    font-size: 0.875rem;
+  }
+
+  .service-list-item {
+    padding: 0.625rem 0.75rem;
+    font-size: 0.875rem;
+  }
+
+  .service-list-item span {
+    font-size: 0.8125rem;
+  }
+
+  .service-hint {
+    font-size: 0.8125rem;
+  }
+
+  .service-panel-header h3 {
+    font-size: 1rem;
+  }
+
+  /* iOS 聚焦输入框时不再自动放大（小于 16px 会触发页面缩放） */
+  .service-input {
+    font-size: 16px;
+    padding: 0.5625rem 0.75rem;
+  }
+
+  .weather-card-name {
+    font-size: 0.875rem;
+  }
+
+  .weather-metrics dt {
+    font-size: 0.75rem;
+  }
+
+  .weather-metrics dd {
+    font-size: 0.8125rem;
+  }
+
+  .weather-forecast li {
+    font-size: 0.8125rem;
+  }
+
+  .nfz-summary,
+  .typhoon-summary,
+  .service-summary {
+    font-size: 0.8125rem;
+  }
+
+  .typhoon-badge {
+    font-size: 0.6875rem;
+  }
+
+  .map-popup {
+    font-size: 0.875rem;
+  }
+
+  .map-popup span {
+    font-size: 0.8125rem;
+  }
+}
+
 /* 超窄屏（≤360px）再收紧一点 */
 @media (max-width: 360px) {
   .map-status {
-    max-width: calc(100% - 116px);
+    max-width: calc(100% - 190px);
   }
 
-  .icon-btn {
-    width: 30px;
-    height: 30px;
+  .service-panel {
+    /* 仍然保留工具栏高度，避免入口按钮被盖住 */
+    max-height: min(
+      calc(100% - var(--toolbar-h) - var(--attrib-gap) - env(safe-area-inset-bottom, 0px)),
+      560px
+    );
+  }
+}
+
+/* ===== 尊重系统的「减弱动态效果」 ===== */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

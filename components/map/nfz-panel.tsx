@@ -12,9 +12,10 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Loader2, LocateFixed, X } from "lucide-react";
+import { Loader2, LocateFixed, RefreshCw, Scan } from "lucide-react";
 import { Popup, type MapLayerMouseEvent } from "maplibre-gl";
 import { useMap } from "./map-context";
+import { PanelFrame } from "./panel-frame";
 import { fetchNfzAreas, type NfzBounds } from "@/lib/api/nfz";
 import { getCurrentPosition } from "@/lib/api/geolocation";
 import {
@@ -262,35 +263,27 @@ export function NfzPanel({ open, onClose }: NfzPanelProps) {
   if (!open) return null;
 
   return (
-    <aside className="service-panel" aria-label="限飞区查询">
-      <header className="service-panel-header">
-        <h3>限飞区查询</h3>
-        <div className="panel-header-actions">
-          <button
-            type="button"
-            className="icon-btn"
-            onClick={() => void queryViewport()}
-            disabled={loading}
-            title="按当前视野重新查询"
-            aria-label="按当前视野重新查询"
-          >
-            <Loader2
-              size={15}
-              strokeWidth={1.75}
-              className={loading ? "icon-spin" : undefined}
-            />
-          </button>
-          <button
-            type="button"
-            className="btn-close"
-            onClick={onClose}
-            aria-label="关闭面板"
-          >
-            <X size={16} strokeWidth={1.75} />
-          </button>
-        </div>
-      </header>
-
+    <PanelFrame
+      label="限飞区查询"
+      title="限飞区查询"
+      onClose={onClose}
+      actions={
+        <button
+          type="button"
+          className="icon-btn"
+          onClick={() => void queryViewport()}
+          disabled={loading}
+          title="按当前视野重新查询"
+          aria-label="按当前视野重新查询"
+        >
+          {loading ? (
+            <Loader2 size={15} strokeWidth={1.75} className="icon-spin" />
+          ) : (
+            <RefreshCw size={15} strokeWidth={1.75} />
+          )}
+        </button>
+      }
+    >
       {error && <div className="service-error">{error}</div>}
 
       <div className="service-panel-body">
@@ -302,10 +295,11 @@ export function NfzPanel({ open, onClose }: NfzPanelProps) {
           <div className="service-row">
             <button
               type="button"
-              className="service-btn primary"
+              className="service-btn primary has-icon"
               onClick={() => void queryViewport()}
               disabled={loading}
             >
+              <Scan size={14} strokeWidth={1.75} aria-hidden />
               {loading ? "查询中…" : "查询当前视野"}
             </button>
             <button
@@ -314,7 +308,7 @@ export function NfzPanel({ open, onClose }: NfzPanelProps) {
               onClick={() => void queryByPosition()}
               disabled={loading || locating}
             >
-              <LocateFixed size={13} strokeWidth={1.75} aria-hidden />
+              <LocateFixed size={14} strokeWidth={1.75} aria-hidden />
               {locating ? "定位中…" : "按当前位置"}
             </button>
           </div>
@@ -364,6 +358,6 @@ export function NfzPanel({ open, onClose }: NfzPanelProps) {
           </ul>
         </section>
       </div>
-    </aside>
+    </PanelFrame>
   );
 }

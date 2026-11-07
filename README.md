@@ -18,6 +18,8 @@
 - **自动回退** — 天地图域名白名单未配置时自动切到 Esri World Imagery，界面给出明确提示，地图不会白屏
 - **URL 参数直达** — `?view=globe`、`?basemap=vector` 可直接进入指定视图，方便分享
 - **全图标工具栏** — 右上角所有切换项使用 lucide-react 图标（无文字按钮）
+- **中国轮廓 favicon** — 站点图标是一枚蓝色渐变的中国地图轮廓（Albers 等积圆锥投影绘制），另有 `apple-touch-icon` 与多尺寸 `favicon.ico`
+- **版权信息居左** — 「© 国家地理信息公共服务平台 天地图」按天地图要求展示，但挪到**左下角**（MapLibre 默认在右下角），与右下角的定位按钮不打架
 
 ## 技术栈
 
@@ -264,16 +266,57 @@ net::ERR_CONNECTION_CLOSED
 - 命中业务图层时**不再弹地址气泡**，避免两个气泡叠在一起
   （`map-view.tsx` 里通过 `registerInteractiveLayer` 注册业务图层）
 
-## 移动端适配
+## 移动端适配（iPhone / iPad）
 
-- **面板改成底部抽屉**：窄屏下面板原本在左上角占满整行（`left:8 / right:8`），
-  会把右上角的图标工具栏整个盖住，用户没法切换投影 / 底图 / 面板。
-  现在窄屏下面板贴底（`bottom`），工具栏始终可点；底部留 30px 给天地图版权信息
-- **输入框字号 16px**：iOS Safari 对小于 16px 的输入框会在聚焦时自动放大页面
+移动端不是「把桌面版缩小」，而是按 iOS 的操作逻辑重做了一遍。两套断点各管各的：
+
+| 断点 | 作用范围 | 做的事 |
+|------|---------|--------|
+| `@media (max-width: 768px)` | 手机竖屏 | 面板变**底部抽屉**、工具栏等宽、状态条移到左上角 |
+| `@media (pointer: coarse)` | 所有触摸设备（含 iPad 横屏） | 可点区域放大到 40px、输入框字号 16px |
+
+### 底部抽屉（bottom sheet）
+
+四个业务面板共用一套外壳 `components/map/panel-frame.tsx`：
+
+- 窄屏下面板**贴底**而不是贴左上角 —— 贴左上会占满整行，把右上角的图标工具栏整个盖住，
+  用户没法切换投影 / 底图 / 面板
+- 顶部有**拖拽把手**，向下拖过 64px 直接关闭（iOS 上最顺手的「关掉浮层」手势）
+- 面板高度 = 视口高 − 工具栏高度 − 版权区高度，**永远顶不到右上角的工具栏**
+  （`--toolbar-h: 210px`，工具栏 `z-index` 也提到抽屉之上兜底）
+- 底部留 56px 给浮在右下角的定位按钮，按钮落在预留的空白里，不压列表内容
+- 点选模式下（天地图「地图取点」）抽屉压到 34% 高，把地图让出来给用户点
+
+### 触摸目标与 iOS 细节
+
+- **可点区域 ≥ 40px**（图标按钮 40×40、关闭按钮 36×36、列表行 44px 高），
+  按 Apple HIG 的 44pt 下限做，兼顾 HIG 与信息密度
+- **输入框字号 16px**：iOS Safari 对小于 16px 的输入框会在聚焦时自动放大整个页面
 - **安全区**：`viewport-fit: cover` + `env(safe-area-inset-*)`，刘海屏 / home 指示条不再遮挡
 - **关掉毛玻璃**：窄屏下 `backdrop-filter: blur()` 在中低端手机上会明显拖慢滚动与地图交互
-- **定位按钮**：桌面端放在 MapLibre 版权控件上方；窄屏下底部抽屉会盖住这个位置，
-  所以抽屉底部留 44px，定位按钮浮在这块空白里，不会压住列表内容
+- **禁掉下拉回弹**：`overscroll-behavior: none` 干掉页面级 pull-to-refresh，
+  面板内滚动用 `overscroll-behavior: contain` 隔断，滚到底不会带着地图一起晃
+- **`touch-action: manipulation`** 去掉 300ms 点击延迟，`-webkit-tap-highlight-color: transparent` 去掉点击高亮方块
+- **滚动条**：桌面端做成细窄暗色条；触摸设备直接隐藏（滚动靠惯性，一条灰杠反而碍眼）
+- **尊重「减弱动态效果」**：`@media (prefers-reduced-motion: reduce)` 把动画时长压到 0
+
+### PWA / 图标
+
+- `app/icon.svg` —— 蓝色渐变的**中国轮廓**，Albers 等积圆锥投影（φ1=25°、φ2=47°、φ0=35°、λ0=105°）绘制，
+  投影后宽高比 1.189，比墨卡托更接近方形，适合圆角方形图标
+- `app/apple-icon.png` —— 180×180 不透明方图（iOS 自己加圆角遮罩，不要预先裁圆角）
+- `app/favicon.ico` —— 16 / 32 / 48 三档（PNG 压缩，Vista+ 规范）
+- `app/layout.tsx` 里配了 `theme-color`、`apple-mobile-web-app-capable`、`formatDetection`，
+  加到主屏后是全屏的深色 Web App，没有 Safari 地址栏
+
+### 底部抽屉与版权信息的层级
+
+- 天地图**要求必须展示版权声明**，所以它必须常驻。
+  MapLibre 的 `AttributionControl({ compact: true })` 默认在右下角，本项目改成 `bottom-left`，
+  并且右下角留给定位按钮
+- compact 模式下地图被拖动时版权信息会自动折叠成一个 ⓘ 按钮，点开即可看全，
+  这符合天地图「可展示」的要求，也避免在手机上长期占屏
+- 桌面端状态条抬到 `bottom: 44px`，正好在版权信息上方，两者不重叠
 
 ## 天地图搜索范围（mapBound）裁剪
 
@@ -292,9 +335,12 @@ net::ERR_CONNECTION_CLOSED
 ```
 jc-map/
 ├── app/
-│   ├── layout.tsx                # 根布局（MapLibre CSS，无导航栏）
+│   ├── layout.tsx                # 根布局（MapLibre CSS，无导航栏）+ viewport / PWA 元信息
 │   ├── page.tsx                  # 主页面（图标工具栏 + 四种抽屉面板）
-│   ├── globals.css               # 全局样式（深色主题）
+│   ├── globals.css               # 全局样式（深色主题 + 移动端断点）
+│   ├── icon.svg                  # favicon：中国轮廓（Albers 投影）
+│   ├── apple-icon.png            # iOS 主屏图标 180×180
+│   └── favicon.ico               # 多尺寸浏览器图标
 │   └── api/
 │       ├── nfz/route.ts          # 大疆限飞区代理（CORS + 1000km 限制 + 大陆裁剪）
 │       ├── typhoon/               # 台风接口代理（剥离 JSONP）
@@ -309,6 +355,7 @@ jc-map/
 │   ├── basemap-switch.tsx        # 影像 / 矢量
 │   ├── layer-switch.tsx          # 晕渲 / 注记 / 3D 地形
 │   ├── service-panel.tsx         # 天地图服务面板（搜索/路线/行政/导出）
+│   ├── panel-frame.tsx           # 四个面板共用的外壳（桌面卡片 / 移动端底部抽屉 + 拖拽关闭）
 │   ├── weather-panel.tsx         # 城市天气面板（检索 / 缓存 / 预报）
 │   ├── typhoon-panel.tsx         # 台风路径面板
 │   ├── nfz-panel.tsx             # 限飞区查询面板

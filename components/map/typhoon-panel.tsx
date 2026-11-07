@@ -9,9 +9,10 @@
  */
 
 import { useCallback, useEffect, useState } from "react";
-import { Loader2, X } from "lucide-react";
+import { Loader2, RefreshCw } from "lucide-react";
 import { Popup, type MapLayerMouseEvent } from "maplibre-gl";
 import { useMap } from "./map-context";
+import { PanelFrame } from "./panel-frame";
 import { fetchTyphoons } from "@/lib/api/typhoon";
 import { LEVEL_INFO, type TyphoonRecord } from "@/lib/nmc/types";
 import {
@@ -176,35 +177,27 @@ export function TyphoonPanel({ open, onClose }: TyphoonPanelProps) {
   if (!open) return null;
 
   return (
-    <aside className="service-panel" aria-label="台风路径">
-      <header className="service-panel-header">
-        <h3>台风路径</h3>
-        <div className="panel-header-actions">
-          <button
-            type="button"
-            className="icon-btn"
-            onClick={() => void load()}
-            disabled={loading}
-            title="重新查询"
-            aria-label="重新查询"
-          >
-            <Loader2
-              size={15}
-              strokeWidth={1.75}
-              className={loading ? "icon-spin" : undefined}
-            />
-          </button>
-          <button
-            type="button"
-            className="btn-close"
-            onClick={onClose}
-            aria-label="关闭面板"
-          >
-            <X size={16} strokeWidth={1.75} />
-          </button>
-        </div>
-      </header>
-
+    <PanelFrame
+      label="台风路径"
+      title="台风路径"
+      onClose={onClose}
+      actions={
+        <button
+          type="button"
+          className="icon-btn"
+          onClick={() => void load()}
+          disabled={loading}
+          title="重新查询"
+          aria-label="重新查询"
+        >
+          {loading ? (
+            <Loader2 size={15} strokeWidth={1.75} className="icon-spin" />
+          ) : (
+            <RefreshCw size={15} strokeWidth={1.75} />
+          )}
+        </button>
+      }
+    >
       {error && <div className="service-error">{error}</div>}
 
       <div className="service-panel-body">
@@ -272,6 +265,6 @@ export function TyphoonPanel({ open, onClose }: TyphoonPanelProps) {
           </ul>
         </section>
       </div>
-    </aside>
+    </PanelFrame>
   );
 }

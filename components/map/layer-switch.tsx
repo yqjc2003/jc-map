@@ -11,7 +11,7 @@
  */
 
 import { useCallback, useEffect } from "react";
-import { Mountain, Tags, Triangle } from "lucide-react";
+import { Box, Mountain, Tags } from "lucide-react";
 import { useMap } from "./map-context";
 import { LAYER_IDS } from "@/lib/map/basemaps";
 
@@ -165,7 +165,7 @@ export function LayerSwitch({
         aria-label="3D 地形"
         aria-pressed={terrain}
       >
-        <Triangle size={16} strokeWidth={1.75} />
+        <Box size={16} strokeWidth={1.75} />
       </button>
     </div>
   );

@@ -15,9 +15,19 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Popup } from "maplibre-gl";
-import { X } from "lucide-react";
+import {
+  Bus,
+  Car,
+  Footprints,
+  ImageDown,
+  MapPin,
+  Route,
+  Search,
+  X,
+} from "lucide-react";
 import type { Map as MapLibreMap } from "maplibre-gl";
 import { useMap } from "./map-context";
+import { PanelFrame } from "./panel-frame";
 import * as tdt from "@/lib/map/tianditu/api";
 import { clampMapBound } from "@/lib/map/map-config";
 import type { SearchPoi } from "@/lib/map/tianditu/types";
@@ -533,19 +543,13 @@ export function ServicePanel({ open, onClose }: ServicePanelProps) {
   if (!open) return null;
 
   return (
-    <aside className="service-panel" aria-label="天地图服务">
-      <header className="service-panel-header">
-        <h3>天地图服务</h3>
-        <button
-          type="button"
-          className="btn-close"
-          onClick={onClose}
-          aria-label="关闭面板"
-        >
-          <X size={16} strokeWidth={1.75} />
-        </button>
-      </header>
-
+    <PanelFrame
+      label="天地图服务"
+      title="天地图服务"
+      onClose={onClose}
+      // 点选模式下把抽屉压矮，把地图让出来给用户点
+      className={picking ? "is-picking" : undefined}
+    >
       <nav className="service-tabs">
         {(
           [
@@ -587,10 +591,11 @@ export function ServicePanel({ open, onClose }: ServicePanelProps) {
               />
               <button
                 type="button"
-                className="service-btn"
+                className="service-btn has-icon"
                 disabled={busy}
                 onClick={handleSearch}
               >
+                <Search size={14} strokeWidth={1.75} aria-hidden />
                 搜索
               </button>
               <button
@@ -636,23 +641,38 @@ export function ServicePanel({ open, onClose }: ServicePanelProps) {
             <div className="service-row">
               <button
                 type="button"
-                className={routeMode === "drive" ? "service-btn active" : "service-btn"}
+                className={
+                  routeMode === "drive"
+                    ? "service-btn has-icon active"
+                    : "service-btn has-icon"
+                }
                 onClick={() => setRouteMode("drive")}
               >
+                <Car size={14} strokeWidth={1.75} aria-hidden />
                 驾车
               </button>
               <button
                 type="button"
-                className={routeMode === "walk" ? "service-btn active" : "service-btn"}
+                className={
+                  routeMode === "walk"
+                    ? "service-btn has-icon active"
+                    : "service-btn has-icon"
+                }
                 onClick={() => setRouteMode("walk")}
               >
+                <Footprints size={14} strokeWidth={1.75} aria-hidden />
                 步行
               </button>
               <button
                 type="button"
-                className={routeMode === "transit" ? "service-btn active" : "service-btn"}
+                className={
+                  routeMode === "transit"
+                    ? "service-btn has-icon active"
+                    : "service-btn has-icon"
+                }
                 onClick={() => setRouteMode("transit")}
               >
+                <Bus size={14} strokeWidth={1.75} aria-hidden />
                 公交
               </button>
             </div>
@@ -684,9 +704,14 @@ export function ServicePanel({ open, onClose }: ServicePanelProps) {
                 <span>起点</span>
                 <button
                   type="button"
-                  className={picking === "origin" ? "service-btn active" : "service-btn"}
+                  className={
+                    picking === "origin"
+                      ? "service-btn has-icon active"
+                      : "service-btn has-icon"
+                  }
                   onClick={() => startPicking("origin")}
                 >
+                  <MapPin size={14} strokeWidth={1.75} aria-hidden />
                   {picking === "origin" ? "点击地图取点…" : "地图取点"}
                 </button>
               </div>
@@ -703,9 +728,14 @@ export function ServicePanel({ open, onClose }: ServicePanelProps) {
                 <span>终点</span>
                 <button
                   type="button"
-                  className={picking === "destination" ? "service-btn active" : "service-btn"}
+                  className={
+                    picking === "destination"
+                      ? "service-btn has-icon active"
+                      : "service-btn has-icon"
+                  }
                   onClick={() => startPicking("destination")}
                 >
+                  <MapPin size={14} strokeWidth={1.75} aria-hidden />
                   {picking === "destination" ? "点击地图取点…" : "地图取点"}
                 </button>
               </div>
@@ -719,10 +749,11 @@ export function ServicePanel({ open, onClose }: ServicePanelProps) {
 
             <button
               type="button"
-              className="service-btn primary"
+              className="service-btn primary has-icon"
               disabled={busy}
               onClick={handlePlan}
             >
+              <Route size={14} strokeWidth={1.75} aria-hidden />
               {routeMode === "drive"
                 ? "规划驾车路线"
                 : routeMode === "walk"
@@ -768,10 +799,11 @@ export function ServicePanel({ open, onClose }: ServicePanelProps) {
               />
               <button
                 type="button"
-                className="service-btn"
+                className="service-btn has-icon"
                 disabled={busy}
                 onClick={handleAdmin}
               >
+                <Search size={14} strokeWidth={1.75} aria-hidden />
                 查询
               </button>
             </div>
@@ -785,9 +817,10 @@ export function ServicePanel({ open, onClose }: ServicePanelProps) {
             <p className="service-hint">静态地图服务：按当前视野生成 PNG</p>
             <button
               type="button"
-              className="service-btn primary"
+              className="service-btn primary has-icon"
               onClick={handleExport}
             >
+              <ImageDown size={14} strokeWidth={1.75} aria-hidden />
               生成静态图
             </button>
             {staticUrl && (
@@ -801,6 +834,6 @@ export function ServicePanel({ open, onClose }: ServicePanelProps) {
           </section>
         )}
       </div>
-    </aside>
+    </PanelFrame>
   );
 }

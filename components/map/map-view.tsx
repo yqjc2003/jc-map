@@ -16,7 +16,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { Map, Popup, setWorkerUrl } from "maplibre-gl";
+import { AttributionControl, Map, Popup, setWorkerUrl } from "maplibre-gl";
 import { MapContext, type MapContextValue, type PickingTarget } from "./map-context";
 import {
   buildStyle,
@@ -139,9 +139,14 @@ export default function MapView({ children }: { children?: ReactNode }) {
           pitch: DEFAULT_VIEW.pitch,
           bearing: DEFAULT_VIEW.bearing,
           maxPitch: MAX_PITCH,
-          attributionControl: { compact: true },
+          // 版权信息手动放到左下角（MapLibre 默认在右下角）
+          attributionControl: false,
         });
         mapRef.current = map;
+
+        // 天地图要求必须展示版权声明，放在左下角；
+        // compact 模式下空间不够会自动折叠成一个 ⓘ 按钮，点开即可查看
+        map.addControl(new AttributionControl({ compact: true }), "bottom-left");
 
       // 3. 样式加载完成后再开放交互
       map.once("load", () => {

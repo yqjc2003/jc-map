@@ -13,9 +13,10 @@
  * 注记要跟着底图切换 cia / cva），本组件只负责按钮与状态。
  */
 
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import { Box, Tags } from "lucide-react";
 import { useMap } from "./map-context";
+import { CollapsibleRow, type ToolbarOption } from "./collapsible-row";
 
 /** DEM source id */
 const DEM_SOURCE_ID = "jc-dem-src";
@@ -86,30 +87,39 @@ export function LayerSwitch({
     [onTerrainChange]
   );
 
+  const options = useMemo<ToolbarOption[]>(
+    () => [
+      {
+        key: "annotation",
+        icon: <Tags size={16} strokeWidth={1.75} />,
+        label: "地名标注（天地图 cia / cva，始终位于底图之上）",
+        active: annotation,
+        disabled: !ready,
+        onSelect: () => onAnnotationChange(!annotation),
+      },
+      {
+        key: "terrain",
+        icon: <Box size={16} strokeWidth={1.75} />,
+        label: "3D 地形（栅格 DEM 高程）",
+        active: terrain,
+        disabled: !ready,
+        onSelect: () => handleTerrain(!terrain),
+      },
+    ],
+    [annotation, terrain, ready, onAnnotationChange, handleTerrain]
+  );
+
   return (
-    <div className="icon-group" role="group" aria-label="图层">
-      <button
-        type="button"
-        className={annotation ? "icon-btn active" : "icon-btn"}
-        disabled={!ready}
-        onClick={() => onAnnotationChange(!annotation)}
-        title="地名标注（天地图 cia / cva，始终位于底图之上）"
-        aria-label="地名标注"
-        aria-pressed={annotation}
-      >
-        <Tags size={16} strokeWidth={1.75} />
-      </button>
-      <button
-        type="button"
-        className={terrain ? "icon-btn active" : "icon-btn"}
-        disabled={!ready}
-        onClick={() => handleTerrain(!terrain)}
-        title="3D 地形（栅格 DEM 高程）"
-        aria-label="3D 地形"
-        aria-pressed={terrain}
-      >
-        <Box size={16} strokeWidth={1.75} />
-      </button>
-    </div>
+    <CollapsibleRow
+      label="图层"
+      /* 收起态固定显示「地名标注」的图标 */
+      triggerIcon={<Tags size={16} strokeWidth={1.75} />}
+      triggerLabel="图层（地名标注 / 3D 地形）"
+      /* 地名标注开着时触发按钮高亮 */
+      triggerActive={annotation}
+      /* 3D 地形另外开着时，用小圆点提示本组还有其他项生效 */
+      indicator={terrain}
+      options={options}
+    />
   );
 }

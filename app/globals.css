@@ -320,19 +320,63 @@ html[data-theme="night"] .maplibregl-ctrl-attrib-button {
   cursor: not-allowed;
 }
 
-/* ===== 图标工具栏 =====
+/* ===== 折叠式工具栏行 =====
  *
- * 每行（.icon-group）只负责排布：横向排列 + **右对齐**，
- * 自己不画任何背景框体。
+ * 每行收起时只留一枚触发按钮（显示当前启用项的图标），
+ * 展开时本行的选项从触发按钮**左侧**铺开。
  *
- * 外观全部下沉到每个 .icon-btn 上 —— 每个图标都是独立的一块，
- * 有自己的底色、边框和阴影，彼此之间留出间隙、互不粘连。
+ * 触发按钮始终在最右，因此不论展开与否，整列的右边缘都保持对齐。
  */
-.icon-group {
+.toolbar-row {
   display: flex;
   align-items: center;
   justify-content: flex-end;
   gap: 6px;
+}
+
+/* 收起状态下完全不占位 */
+.toolbar-options {
+  display: none;
+  align-items: center;
+  gap: 6px;
+}
+
+.toolbar-row.is-open .toolbar-options {
+  display: flex;
+  animation: toolbar-reveal 0.16s ease;
+}
+
+@keyframes toolbar-reveal {
+  from {
+    opacity: 0;
+    transform: translateX(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.toolbar-trigger {
+  position: relative;
+  flex: none;
+}
+
+/*
+ * 状态小圆点
+ *
+ * 用于「一行里多个独立开关」的场景（当前是图层行）：
+ * 触发图标固定显示「地名标注」，3D 地形另外开着时用小圆点提示。
+ */
+.toolbar-indicator {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 1px var(--bg-overlay);
 }
 
 .icon-btn {
@@ -353,7 +397,13 @@ html[data-theme="night"] .maplibregl-ctrl-attrib-button {
   transition: all var(--transition);
 }
 
-.icon-btn:hover:not(:disabled) {
+/*
+ * 只让**未选中**的按钮在悬停时变色。
+ * :not(.active) 的存在是必要的 —— :not() 采用参数里的特异性，
+ * 若不加这一层，hover 的特异性会高于 .icon-btn.active，
+ * 鼠标停在「当前启用」按钮上时反而会把它的高亮冲掉。
+ */
+.icon-btn:hover:not(:disabled):not(.active) {
   color: var(--text);
   background: var(--bg-surface-hover);
   border-color: var(--border-strong);
@@ -942,17 +992,40 @@ html[data-theme="night"] .maplibregl-ctrl-attrib-button {
   vertical-align: middle;
 }
 
-/* ===== 定位按钮（右下角） =====
+/* ===== 右下角工具列 =====
  *
- * 版权信息移到了左下角，所以右下角空出来了，定位按钮直接贴在右下角；
- * 移动端底部抽屉会盖住这个位置，所以抽屉底部留出 56px，
- * 让定位按钮浮在抽屉的空白处而不是压在内容上。
+ * 四个功能面板入口 + 「定位到当前位置」按钮，共五个竖排，
+ * 定位按钮在最下面。
+ *
+ * 版权信息在左下角，所以右下角空出来放这一列；
+ * 移动端底部抽屉会盖住这个位置，所以整列上浮 42px，
+ * 停在抽屉底部的留白处。
  */
-.map-locate {
+.map-bottom-right {
   position: absolute;
   right: 12px;
   bottom: 16px;
   z-index: 35;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.map-panel-tools {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+/* ===== 定位按钮（右下角最后一枚） =====
+ *
+ * 位置交给 .map-bottom-right 统一安排，这里只管按钮本身
+ * 以及出错时浮在按钮上方的提示。
+ */
+.map-locate {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -1106,7 +1179,7 @@ html[data-theme="night"] .maplibregl-ctrl-attrib-button {
    * Chrome 把后面那条选择器一起吞掉（整条规则失效）。
    */
   :root {
-    --toolbar-h: 210px;
+    --toolbar-h: 130px;
   }
 
   .map-toolbar {
@@ -1152,10 +1225,18 @@ html[data-theme="night"] .maplibregl-ctrl-attrib-button {
     max-height: 34%;
   }
 
-  /* 定位按钮浮在底部抽屉的空白处 */
-  .map-locate {
+  /* 整列（面板入口 + 定位）浮在底部抽屉的空白处 */
+  .map-bottom-right {
     right: calc(8px + env(safe-area-inset-right, 0px));
     bottom: calc(42px + env(safe-area-inset-bottom, 0px));
+    /* 高于抽屉，保证面板打开时这五个按钮依然可点 */
+    z-index: 40;
+  }
+
+  /* 触摸设备上五个按钮竖排更高，间距收紧一点 */
+  .map-bottom-right,
+  .map-panel-tools {
+    gap: 6px;
   }
 
   .map-locate-btn {

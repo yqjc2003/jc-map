@@ -9,18 +9,43 @@
  * 天地图拉不到（域名白名单不匹配等）时用户看到的就是一片空白，
  * 不会偷偷换成别的底图，也不会弹提示框。
  *
- * 图层可见性由 BasemapLayers 统一处理，本组件只负责按钮与状态：
- * 两个组件都去 setLayoutProperty 同一批图层会互相覆盖，
- * 所以可见性逻辑只保留一处。
+ * 折叠为一枚图标：收起时显示**当前底图**的图标，
+ * 桌面端鼠标移入展开本行选项、移开自动回缩，触摸端轻点展开、选中后回缩。
  */
 
-import { useEffect, useState } from "react";
-import { Globe2, Map as MapIcon, Mountain, Satellite } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import {
+  Globe2,
+  Map as MapIcon,
+  Mountain,
+  Satellite,
+  type LucideIcon,
+} from "lucide-react";
 import { useMap } from "./map-context";
+import { CollapsibleRow, type ToolbarOption } from "./collapsible-row";
 import { LAYER_IDS } from "@/lib/map/basemaps";
 import type { BasemapKind } from "@/lib/map/basemaps";
 
 export type { BasemapKind };
+
+/** 各底图对应的图标 */
+const BASEMAP_ICONS: Record<BasemapKind, LucideIcon> = {
+  imagery: Satellite,
+  vector: MapIcon,
+  hillshade: Mountain,
+  esri: Globe2,
+};
+
+/** 各底图的提示文案 */
+const BASEMAP_LABELS: Record<BasemapKind, string> = {
+  imagery: "卫星影像底图（天地图 img_w）",
+  vector: "矢量地图（天地图 vec_w）",
+  hillshade: "地形晕染（天地图 ter_w）",
+  esri: "Esri 影像（World Imagery，免 key 公开源）",
+};
+
+/** 未配置天地图 key 时，这三个底图图层根本不存在 */
+const TIANDITU_KINDS: BasemapKind[] = ["imagery", "vector", "hillshade"];
 
 interface BasemapSwitchProps {
   /** 当前底图 */
@@ -31,66 +56,52 @@ interface BasemapSwitchProps {
 
 export function BasemapSwitch({ value, onChange }: BasemapSwitchProps) {
   const { map, ready } = useMap();
-  /** 天地图图层是否存在（未配置 key 时不存在，这几个按钮不可用） */
-  const [hasImagery, setHasImagery] = useState(false);
-  const [hasVector, setHasVector] = useState(false);
-  const [hasHillshade, setHasHillshade] = useState(false);
+  /** 各底图图层是否存在（未配置 key 时天地图那几个不存在，按钮不可用） */
+  const [available, setAvailable] = useState<Record<BasemapKind, boolean>>({
+    imagery: false,
+    vector: false,
+    hillshade: false,
+    esri: true,
+  });
 
   useEffect(() => {
     if (!map || !ready) return;
-    setHasImagery(Boolean(map.getLayer(LAYER_IDS.imagery)));
-    setHasVector(Boolean(map.getLayer(LAYER_IDS.vector)));
-    setHasHillshade(Boolean(map.getLayer(LAYER_IDS.hillshade)));
+    setAvailable({
+      imagery: Boolean(map.getLayer(LAYER_IDS.imagery)),
+      vector: Boolean(map.getLayer(LAYER_IDS.vector)),
+      hillshade: Boolean(map.getLayer(LAYER_IDS.hillshade)),
+      esri: Boolean(map.getLayer(LAYER_IDS.esri)),
+    });
   }, [map, ready]);
 
-  const missingNotice = "未配置天地图 key，无此底图";
+  const options = useMemo<ToolbarOption[]>(
+    () =>
+      (Object.keys(BASEMAP_ICONS) as BasemapKind[]).map((kind) => {
+        const Icon = BASEMAP_ICONS[kind];
+        const missing =
+          TIANDITU_KINDS.includes(kind) && !available[kind];
+        return {
+          key: kind,
+          icon: <Icon size={16} strokeWidth={1.75} />,
+          label: missing ? "未配置天地图 key，无此底图" : BASEMAP_LABELS[kind],
+          active: value === kind,
+          disabled: missing,
+          onSelect: () => onChange(kind),
+        };
+      }),
+    [value, onChange, available]
+  );
+
+  // 收起态显示当前底图的图标
+  const CurrentIcon = BASEMAP_ICONS[value];
 
   return (
-    <div className="icon-group" role="group" aria-label="底图">
-      <button
-        type="button"
-        className={value === "imagery" ? "icon-btn active" : "icon-btn"}
-        disabled={!ready || !hasImagery}
-        title={hasImagery ? "卫星影像底图（天地图 img_w）" : missingNotice}
-        aria-label="卫星影像底图"
-        aria-pressed={value === "imagery"}
-        onClick={() => onChange("imagery")}
-      >
-        <Satellite size={16} strokeWidth={1.75} />
-      </button>
-      <button
-        type="button"
-        className={value === "vector" ? "icon-btn active" : "icon-btn"}
-        disabled={!ready || !hasVector}
-        title={hasVector ? "矢量地图（天地图 vec_w）" : missingNotice}
-        aria-label="矢量地图"
-        aria-pressed={value === "vector"}
-        onClick={() => onChange("vector")}
-      >
-        <MapIcon size={16} strokeWidth={1.75} />
-      </button>
-      <button
-        type="button"
-        className={value === "hillshade" ? "icon-btn active" : "icon-btn"}
-        disabled={!ready || !hasHillshade}
-        title={hasHillshade ? "地形晕染（天地图 ter_w）" : missingNotice}
-        aria-label="地形晕染"
-        aria-pressed={value === "hillshade"}
-        onClick={() => onChange("hillshade")}
-      >
-        <Mountain size={16} strokeWidth={1.75} />
-      </button>
-      <button
-        type="button"
-        className={value === "esri" ? "icon-btn active" : "icon-btn"}
-        disabled={!ready}
-        title="Esri 影像（World Imagery，免 key 公开源）"
-        aria-label="Esri 影像"
-        aria-pressed={value === "esri"}
-        onClick={() => onChange("esri")}
-      >
-        <Globe2 size={16} strokeWidth={1.75} />
-      </button>
-    </div>
+    <CollapsibleRow
+      label="底图"
+      triggerIcon={<CurrentIcon size={16} strokeWidth={1.75} />}
+      triggerLabel={`当前底图：${BASEMAP_LABELS[value]}`}
+      triggerActive
+      options={options}
+    />
   );
 }

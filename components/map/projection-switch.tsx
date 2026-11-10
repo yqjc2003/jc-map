@@ -12,9 +12,10 @@
  * 因此 URL 参数（?view=globe）也能直接生效。
  */
 
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import { Diamond, Globe, Square, type LucideIcon } from "lucide-react";
 import { useMap } from "./map-context";
+import { CollapsibleRow, type ToolbarOption } from "./collapsible-row";
 import {
   PROJECTION_MODES,
   PROJECTION_ANIMATION_DURATION,
@@ -58,26 +59,32 @@ export function ProjectionSwitch({ mode, onChange }: ProjectionSwitchProps) {
     });
   }, [map, ready, mode]);
 
-  return (
-    <div className="icon-group" role="group" aria-label="投影模式">
-      {Object.entries(PROJECTION_MODES).map(([key, config]) => {
-        const isActive = mode === key;
+  const options = useMemo<ToolbarOption[]>(
+    () =>
+      Object.entries(PROJECTION_MODES).map(([key, config]) => {
         const Icon = MODE_ICONS[key as ProjectionMode];
-        return (
-          <button
-            key={key}
-            type="button"
-            className={isActive ? "icon-btn active" : "icon-btn"}
-            disabled={!ready}
-            onClick={() => onChange(key as ProjectionMode)}
-            title={config.label}
-            aria-label={config.label}
-            aria-pressed={isActive}
-          >
-            <Icon size={16} strokeWidth={1.75} />
-          </button>
-        );
-      })}
-    </div>
+        return {
+          key,
+          icon: <Icon size={16} strokeWidth={1.75} />,
+          label: config.label,
+          active: mode === key,
+          disabled: !ready,
+          onSelect: () => onChange(key as ProjectionMode),
+        };
+      }),
+    [mode, onChange, ready]
+  );
+
+  // 收起态只显示当前投影的图标
+  const CurrentIcon = MODE_ICONS[mode];
+
+  return (
+    <CollapsibleRow
+      label="投影模式"
+      triggerIcon={<CurrentIcon size={16} strokeWidth={1.75} />}
+      triggerLabel={`当前投影：${PROJECTION_MODES[mode].label}`}
+      triggerActive
+      options={options}
+    />
   );
 }

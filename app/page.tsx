@@ -15,12 +15,13 @@
 
 import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
-import { Toolbar, type PanelKind } from "@/components/map/toolbar";
+import { Toolbar } from "@/components/map/toolbar";
 import { ServicePanel } from "@/components/map/service-panel";
 import { WeatherPanel } from "@/components/map/weather-panel";
 import { TyphoonPanel } from "@/components/map/typhoon-panel";
 import { NfzPanel } from "@/components/map/nfz-panel";
 import { LocateButton } from "@/components/map/locate-button";
+import { PanelTools, type PanelKind } from "@/components/map/panel-tools";
 import {
   DEFAULT_PROJECTION_MODE,
   PROJECTION_MODES,
@@ -81,8 +82,6 @@ export default function HomePage() {
           onAnnotationChange={setAnnotation}
           terrain={terrain}
           onTerrainChange={setTerrain}
-          activePanel={activePanel}
-          onPanelChange={setActivePanel}
         />
 
         <ServicePanel
@@ -107,8 +106,18 @@ export default function HomePage() {
           onClose={() => setActivePanel(null)}
         />
 
-        {/* 右下角定位按钮 */}
-        <LocateButton />
+        {/*
+         * 右下角：四个功能面板入口 + 定位按钮，五个竖排。
+         * 面板入口放在定位按钮正上方，两组按钮共用同一个右下角容器。
+         */}
+        <div className="map-bottom-right">
+          <PanelTools
+            activePanel={activePanel}
+            onPanelChange={setActivePanel}
+          />
+
+          <LocateButton />
+        </div>
       </MapView>
     </main>
   );

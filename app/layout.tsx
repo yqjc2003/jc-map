@@ -4,10 +4,10 @@ import "./globals.css";
 import { ThemeProvider } from "@/components/theme-provider";
 
 export const metadata: Metadata = {
-  title: "JC Map - 地理数据可视化",
+  title: "我的地图",
   description:
     "基于 Next.js + MapLibre GL JS 的地理数据可视化应用，支持 2D / 倾斜 / 3D 三档投影切换",
-  applicationName: "JC Map",
+  applicationName: "我的地图",
   /**
    * iOS「添加到主屏幕」后按独立应用运行，
    * statusBarStyle 用 black-translucent 让内容延伸到状态栏，
@@ -15,7 +15,7 @@ export const metadata: Metadata = {
    */
   appleWebApp: {
     capable: true,
-    title: "JC Map",
+    title: "我的地图",
     statusBarStyle: "black-translucent",
   },
   // 避免 iOS 把页面里的数字 / 邮箱自动识别成电话或链接

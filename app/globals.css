@@ -1,6 +1,8 @@
 /**
  * 全局样式
- * 深色主题，适配地图可视化应用
+ *
+ * 深色为基准主题，白天主题由 <html data-theme="day"> 覆盖变量实现；
+ * 主题跟随系统本地时间自动切换（见 lib/theme/day-night.ts）。
  */
 
 /* ===== CSS 变量 ===== */
@@ -23,11 +25,26 @@
   --shadow: 0 4px 24px rgba(0, 0, 0, 0.4);
   --transition: 0.2s ease;
 
+  /* 昼夜切换时颜色渐变的时长（比常规交互稍长，避免整屏瞬间反色） */
+  --theme-fade: 0.45s;
+
   /* 深色主题：让 iOS 的滚动条、表单控件、滚动 overscroll 都跟着变暗 */
   color-scheme: dark;
 
   /* 移动端底部留给天地图版权信息的高度（版权控件在左下角） */
   --attrib-gap: 40px;
+
+  /* 版权控件底色 */
+  --attrib-bg: rgba(10, 14, 23, 0.78);
+
+  /* 危险态（错误提示 / 台风标记）的淡底与文字 */
+  --danger-soft-bg: rgba(220, 38, 38, 0.12);
+  --danger-soft-border: rgba(220, 38, 38, 0.4);
+  --danger-text: #fca5a5;
+
+  /* 移动端关掉毛玻璃后使用的不透明底色 */
+  --panel-solid: rgba(15, 19, 30, 0.96);
+  --surface-solid: rgba(19, 24, 38, 0.96);
 
   /* MapLibre 内置控件的深色适配 */
   --maplibre-ctrl-bg: rgba(19, 24, 38, 0.9);
@@ -37,6 +54,48 @@
   --maplibre-ctrl-border-radius: 6px;
   --maplibre-ctrl-icon-color: #94a3b8;
   --maplibre-ctrl-icon-color-hover: #e2e8f0;
+}
+
+/**
+ * 白天主题
+ *
+ * 由 <html data-theme="day"> 触发（跟随系统本地时间 06:00 ~ 18:00）。
+ * 只覆盖变量，结构与布局完全复用夜间主题。
+ */
+html[data-theme="day"] {
+  --bg-base: #eef2f7;
+  --bg-surface: #ffffff;
+  --bg-surface-hover: #f1f5f9;
+  --bg-overlay: rgba(255, 255, 255, 0.88);
+  --border: rgba(15, 23, 42, 0.1);
+  --border-strong: rgba(15, 23, 42, 0.18);
+  --text: #0f172a;
+  --text-muted: #475569;
+  --text-dim: #64748b;
+  --accent: #2563eb;
+  --accent-hover: #1d4ed8;
+  --warning: #b45309;
+  --danger: #dc2626;
+  --shadow: 0 4px 24px rgba(15, 23, 42, 0.14);
+
+  color-scheme: light;
+
+  --attrib-bg: rgba(255, 255, 255, 0.82);
+
+  --danger-soft-bg: rgba(220, 38, 38, 0.08);
+  --danger-soft-border: rgba(220, 38, 38, 0.32);
+  --danger-text: #b91c1c;
+
+  --panel-solid: rgba(255, 255, 255, 0.97);
+  --surface-solid: rgba(255, 255, 255, 0.97);
+
+  --maplibre-ctrl-bg: rgba(255, 255, 255, 0.92);
+  --maplibre-ctrl-bg-hover: #f1f5f9;
+  --maplibre-ctrl-text-color: #334155;
+  --maplibre-ctrl-text-color-hover: #0f172a;
+  --maplibre-ctrl-border-radius: 6px;
+  --maplibre-ctrl-icon-color: #64748b;
+  --maplibre-ctrl-icon-color-hover: #0f172a;
 }
 
 /* ===== Reset ===== */
@@ -123,7 +182,7 @@ a {
 
 .maplibregl-ctrl-attrib,
 .maplibregl-ctrl-attrib.maplibregl-compact {
-  background: rgba(10, 14, 23, 0.78);
+  background: var(--attrib-bg);
   color: var(--text-muted);
   font-size: 11px;
   border-radius: 6px;
@@ -139,7 +198,15 @@ a {
 /* 折叠成 ⓘ 按钮时的底色 */
 .maplibregl-ctrl-attrib-button,
 .maplibregl-ctrl-attrib.maplibregl-compact-show .maplibregl-ctrl-attrib-button {
-  background-color: rgba(10, 14, 23, 0.78);
+  background-color: var(--attrib-bg);
+}
+
+/**
+ * 夜间主题下 MapLibre 自带的 ⓘ 图标是黑色的（SVG 内联在 maplibre-gl.css 里），
+ * 放在深色底上会看不见，这里换成浅色描边版本。
+ */
+html[data-theme="night"] .maplibregl-ctrl-attrib-button {
+  background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 20 20' fill='none' stroke='%23e2e8f0' stroke-width='1.3'%3E%3Ccircle cx='10' cy='10' r='6'/%3E%3Ccircle cx='10' cy='6.8' r='0.9' fill='%23e2e8f0' stroke='none'/%3E%3Cpath d='M10 9.4V13.4' stroke-linecap='round'/%3E%3C/svg%3E");
 }
 
 /* ===== 加载 / 错误状态 ===== */
@@ -440,10 +507,10 @@ a {
 .service-error {
   margin: 8px 10px 0;
   padding: 0.5rem 0.625rem;
-  background: rgba(220, 38, 38, 0.12);
-  border: 1px solid rgba(220, 38, 38, 0.4);
+  background: var(--danger-soft-bg);
+  border: 1px solid var(--danger-soft-border);
   border-radius: var(--radius-sm);
-  color: #fca5a5;
+  color: var(--danger-text);
   font-size: 0.75rem;
   line-height: 1.4;
 }
@@ -769,7 +836,7 @@ a {
 
 .weather-error {
   font-size: 0.75rem;
-  color: #fca5a5;
+  color: var(--danger-text);
 }
 
 .weather-now {
@@ -876,12 +943,12 @@ a {
 
 .typhoon-badge {
   padding: 1px 5px;
-  background: rgba(220, 38, 38, 0.18);
-  border: 1px solid rgba(220, 38, 38, 0.45);
+  background: var(--danger-soft-bg);
+  border: 1px solid var(--danger-soft-border);
   border-radius: 999px;
   font-size: 0.625rem;
   font-weight: 500;
-  color: #fca5a5;
+  color: var(--danger-text);
 }
 
 .typhoon-dot {
@@ -948,9 +1015,9 @@ a {
   max-width: 220px;
   padding: 0.375rem 0.5rem;
   background: var(--bg-overlay);
-  border: 1px solid rgba(220, 38, 38, 0.4);
+  border: 1px solid var(--danger-soft-border);
   border-radius: var(--radius-sm);
-  color: #fca5a5;
+  color: var(--danger-text);
   font-size: 0.75rem;
   line-height: 1.4;
   box-shadow: var(--shadow);
@@ -1133,7 +1200,7 @@ a {
   }
 
   .map-locate-btn {
-    background: rgba(19, 24, 38, 0.96);
+    background: var(--surface-solid);
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
   }
@@ -1178,12 +1245,12 @@ a {
   }
 
   .service-panel {
-    background: rgba(15, 19, 30, 0.96);
+    background: var(--panel-solid);
   }
 
   .icon-group,
   .map-status {
-    background: rgba(19, 24, 38, 0.96);
+    background: var(--surface-solid);
   }
 }
 
@@ -1289,6 +1356,36 @@ a {
       560px
     );
   }
+}
+
+/* ===== 昼夜切换过渡 =====
+ *
+ * 主题切换只改颜色，给主要表面加一条 0.45s 的颜色渐变，
+ * 避免整屏瞬间反色造成刺眼。
+ *
+ * 写成 `all var(--transition), <具体属性> var(--theme-fade)` 的形式：
+ * 常规交互（hover、展开）仍走 0.2s，只有背景 / 文字 / 边框走 0.45s。
+ */
+body,
+.service-panel,
+.icon-group,
+.switch-group,
+.map-status,
+.map-locate-btn,
+.map-locate-error,
+.map-popup,
+.service-list-item,
+.service-summary,
+.typhoon-summary,
+.nfz-summary,
+.weather-card,
+.service-input,
+.typhoon-badge {
+  transition:
+    all var(--transition),
+    background-color var(--theme-fade),
+    color var(--theme-fade),
+    border-color var(--theme-fade);
 }
 
 /* ===== 尊重系统的「减弱动态效果」 ===== */

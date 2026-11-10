@@ -18,6 +18,7 @@
 - **自动回退** — 天地图域名白名单未配置时自动切到 Esri World Imagery，界面给出明确提示，地图不会白屏
 - **URL 参数直达** — `?view=globe`、`?basemap=vector` 可直接进入指定视图，方便分享
 - **全图标工具栏** — 右上角所有切换项使用 lucide-react 图标（无文字按钮）
+- **昼夜模式** — UI 跟随**系统本地时间**自动切换白天 / 黑夜配色（06:00 / 18:00），**纯自动、界面上没有任何切换控件**
 - **中国轮廓 favicon** — 站点图标是一枚蓝色渐变的中国地图轮廓（Albers 等积圆锥投影绘制），另有 `apple-touch-icon` 与多尺寸 `favicon.ico`
 - **版权信息居左** — 「© 国家地理信息公共服务平台 天地图」按天地图要求展示，但挪到**左下角**（MapLibre 默认在右下角），与右下角的定位按钮不打架
 
@@ -266,6 +267,43 @@ net::ERR_CONNECTION_CLOSED
 - 命中业务图层时**不再弹地址气泡**，避免两个气泡叠在一起
   （`map-view.tsx` 里通过 `registerInteractiveLayer` 注册业务图层）
 
+## 昼夜模式（跟随系统时间）
+
+界面配色**跟随浏览器所在时区的本地时间**自动切换：
+
+| 时间 | 模式 | 表现 |
+|------|------|------|
+| 06:00 ~ 18:00 | 白天模式 | 浅色面板 / 白底卡片 / 深色文字 / `color-scheme: light` |
+| 18:00 ~ 次日 06:00 | 黑夜模式 | 原来的深色配色 |
+
+判定规则只看 `getHours()`，**不依赖 `prefers-color-scheme`**，也不看服务器时间；
+换时区 / 夏令时都自动跟随。阈值在 `lib/theme/day-night.ts` 的
+`DAY_START_HOUR` / `DAY_END_HOUR` 两个常量里。
+
+### 实现要点
+
+| 环节 | 做法 |
+|------|------|
+| 判定逻辑 | `lib/theme/day-night.ts` 纯函数（`resolveTheme` / `msUntilNextSwitch`） |
+| 换肤 | `<html data-theme="day\|night">` + `app/globals.css` 里的 CSS 变量覆盖，结构完全复用 |
+| 首屏不闪 | `app/layout.tsx` 内联脚本在 React 水合之前就写好 `data-theme` |
+| 到点自动切 | `components/theme-provider.tsx` 用定时器在下一个 06:00 / 18:00 触发，页面回前台 / 设备唤醒时也会重新核对 |
+| 地图底色 | 地图背景层（瓦片未加载时的底色）跟着换：`buildStyle()` 接受底色，运行时用 `setPaintProperty` 更新 |
+| 地址栏 | 运行时同步 `<meta name="theme-color">`（iOS Safari 地址栏 / 状态栏） |
+
+界面上**不提供任何切换入口**：没有按钮、没有开关、没有徽标，
+纯粹按系统时间自动适配，避免多一个无意义的控件占地方。
+
+### 几个容易踩的坑
+
+- **hydration 不一致**：内联脚本给 `<html>` 加了 `data-theme`，服务端渲染的 `<html>` 上没有，
+  React 会报属性不一致告警。在 `<html>` 上加 `suppressHydrationWarning` 静音
+  （React 不会去改这个属性，脚本写的值会保留）。
+- **硬编码的颜色要抽成变量**：错误提示、台风标记、版权控件、移动端不透明底色原本写死了深色值，
+  已统一抽成 `--danger-soft-bg` / `--danger-text` / `--attrib-bg` / `--panel-solid` 等，
+  两套主题各给一份。
+- **切换要渐变**：整屏瞬间反色很刺眼，主要表面统一走 0.45s 的背景 / 文字 / 边框渐变。
+
 ## 移动端适配（iPhone / iPad）
 
 移动端不是「把桌面版缩小」，而是按 iOS 的操作逻辑重做了一遍。两套断点各管各的：
@@ -335,9 +373,9 @@ net::ERR_CONNECTION_CLOSED
 ```
 jc-map/
 ├── app/
-│   ├── layout.tsx                # 根布局（MapLibre CSS，无导航栏）+ viewport / PWA 元信息
+│   ├── layout.tsx                # 根布局（MapLibre CSS，无导航栏）+ viewport / PWA 元信息 + 昼夜首屏脚本
 │   ├── page.tsx                  # 主页面（图标工具栏 + 四种抽屉面板）
-│   ├── globals.css               # 全局样式（深色主题 + 移动端断点）
+│   ├── globals.css               # 全局样式（深色基准主题 + 白天主题变量 + 移动端断点）
 │   ├── icon.svg                  # favicon：中国轮廓（Albers 投影）
 │   ├── apple-icon.png            # iOS 主屏图标 180×180
 │   └── favicon.ico               # 多尺寸浏览器图标
@@ -347,19 +385,21 @@ jc-map/
 │       │   ├── list/route.ts
 │       │   └── detail/route.ts
 │       └── wttr/route.ts         # wttr.in 代理（HTTP/2 下浏览器不能直连）
-├── components/map/
-│   ├── map-view.tsx              # Map 实例创建、worker 注入、点击交互
-│   ├── map-context.ts            # MapContext + useMap()
-│   ├── toolbar.tsx               # 右上角图标工具栏
-│   ├── projection-switch.tsx     # 2D / 倾斜 / 球体
-│   ├── basemap-switch.tsx        # 影像 / 矢量
-│   ├── layer-switch.tsx          # 晕渲 / 注记 / 3D 地形
-│   ├── service-panel.tsx         # 天地图服务面板（搜索/路线/行政/导出）
-│   ├── panel-frame.tsx           # 四个面板共用的外壳（桌面卡片 / 移动端底部抽屉 + 拖拽关闭）
-│   ├── weather-panel.tsx         # 城市天气面板（检索 / 缓存 / 预报）
-│   ├── typhoon-panel.tsx         # 台风路径面板
-│   ├── nfz-panel.tsx             # 限飞区查询面板
-│   └── locate-button.tsx         # 右下角定位按钮
+├── components/
+│   ├── theme-provider.tsx         # 昼夜主题 Provider（判定 + 定时切换 + data-theme / theme-color 同步）
+│   └── map/
+│       ├── map-view.tsx           # Map 实例创建、worker 注入、点击交互
+│       ├── map-context.ts         # MapContext + useMap()
+│       ├── toolbar.tsx            # 右上角图标工具栏
+│       ├── projection-switch.tsx  # 2D / 倾斜 / 球体
+│       ├── basemap-switch.tsx     # 影像 / 矢量
+│       ├── layer-switch.tsx       # 晕渲 / 注记 / 3D 地形
+│       ├── service-panel.tsx      # 天地图服务面板（搜索/路线/行政/导出）
+│       ├── panel-frame.tsx        # 四个面板共用的外壳（桌面卡片 / 移动端底部抽屉 + 拖拽关闭）
+│       ├── weather-panel.tsx      # 城市天气面板（检索 / 缓存 / 预报）
+│       ├── typhoon-panel.tsx      # 台风路径面板
+│       ├── nfz-panel.tsx          # 限飞区查询面板
+│       └── locate-button.tsx      # 右下角定位按钮
 ├── lib/
 │   ├── api/
 │   │   ├── weather.ts            # open-meteo 客户端 + WMO 天气码映射
@@ -375,6 +415,7 @@ jc-map/
 │   │   └── types.ts              # 台风类型与强度等级配色
 │   ├── nfz/types.ts              # 限飞区类型、等级配色、区域类型中文名
 │   ├── weather-cache.ts          # localStorage 城市列表（上限 5）与天气缓存
+│   ├── theme/day-night.ts        # 昼夜判定纯函数（跟随系统本地时间 06:00 / 18:00）
 │   └── map/
 │       ├── basemaps.ts           # 天地图 WMTS 源、Esri 回退、可用性探测
 │       ├── map-config.ts         # 默认视角、投影档位常量

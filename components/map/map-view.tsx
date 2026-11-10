@@ -22,11 +22,14 @@ import {
   buildStyle,
   getBasemaps,
   hasTiandituKey,
+  LAYER_IDS,
   probeTianditu,
   tiandituUnavailableNotice,
 } from "@/lib/map/basemaps";
 import { DEFAULT_VIEW, MAX_PITCH } from "@/lib/map/map-config";
 import { reverseGeocode } from "@/lib/map/tianditu/api";
+import { useTheme } from "@/components/theme-provider";
+import { THEME_META } from "@/lib/theme/day-night";
 
 /** worker 静态资源地址（由 scripts/copy-maplibre-assets.js 拷贝到 public/） */
 const WORKER_URL = "/maplibre/maplibre-gl-worker.js";
@@ -46,6 +49,9 @@ function escapeHtml(text: string): string {
 export default function MapView({ children }: { children?: ReactNode }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<Map | null>(null);
+  /** 当前昼夜模式（跟随系统时间） */
+  const theme = useTheme();
+  const themeRef = useRef(theme);
   const pickCallbackRef = useRef<
     ((point: { lon: number; lat: number }) => void) | null
   >(null);
@@ -87,6 +93,26 @@ export default function MapView({ children }: { children?: ReactNode }) {
   const unregisterInteractiveLayer = useCallback((layerId: string) => {
     interactiveLayersRef.current.delete(layerId);
   }, []);
+
+  /**
+   * 昼夜切换：同步地图背景色
+   *
+   * 地图底色（瓦片没加载出来时露出的底）在白天是浅色、夜间是深色，
+   * 跟着 UI 主题一起换。style 里已经带了一份初始颜色，
+   * 这里只负责运行中切换。
+   */
+  useEffect(() => {
+    themeRef.current = theme;
+
+    const map = mapRef.current;
+    if (!map || !map.getLayer(LAYER_IDS.background)) return;
+
+    map.setPaintProperty(
+      LAYER_IDS.background,
+      "background-color",
+      THEME_META[theme].mapBackground
+    );
+  }, [theme]);
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -133,7 +159,7 @@ export default function MapView({ children }: { children?: ReactNode }) {
         const basemaps = getBasemaps(forceEsri);
         map = new Map({
           container: containerRef.current as HTMLDivElement,
-          style: buildStyle(basemaps),
+          style: buildStyle(basemaps, THEME_META[themeRef.current].mapBackground),
           center: DEFAULT_VIEW.center,
           zoom: DEFAULT_VIEW.zoom,
           pitch: DEFAULT_VIEW.pitch,
@@ -151,7 +177,14 @@ export default function MapView({ children }: { children?: ReactNode }) {
       // 3. 样式加载完成后再开放交互
       map.once("load", () => {
         if (timeoutId) clearTimeout(timeoutId);
-        setCtxValue((prev) => ({ ...prev, map: map as Map, ready: true }));
+        const loadedMap = map as Map;
+        // 加载完成时再对一次底色：style 载入前 setPaintProperty 无效
+        loadedMap.setPaintProperty(
+          LAYER_IDS.background,
+          "background-color",
+          THEME_META[themeRef.current].mapBackground
+        );
+        setCtxValue((prev) => ({ ...prev, map: loadedMap, ready: true }));
       });
 
       // 4. 错误监听：worker 加载失败时 MapLibre 只抛 error 事件，不会自动提示

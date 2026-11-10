@@ -159,8 +159,14 @@ export const SOURCE_IDS = {
  *
  * 使用内联 style 而非外部 style JSON：
  * 不依赖任何第三方 style 服务、不需要 access token、切换底图只是改图层可见性。
+ *
+ * backgroundColor 是瓦片还没加载出来时的背景色，
+ * 跟着昼夜主题走（见 lib/theme/day-night.ts）。
  */
-export function buildStyle(basemaps: BasemapBundle): StyleSpec {
+export function buildStyle(
+  basemaps: BasemapBundle,
+  backgroundColor = "#0a0e17"
+): StyleSpec {
   const sources: Record<string, unknown> = {
     [SOURCE_IDS.imagery]: basemaps.imagery,
   };
@@ -168,7 +174,7 @@ export function buildStyle(basemaps: BasemapBundle): StyleSpec {
     {
       id: LAYER_IDS.background,
       type: "background",
-      paint: { "background-color": "#0a0e17" },
+      paint: { "background-color": backgroundColor },
     },
     {
       id: LAYER_IDS.imagery,

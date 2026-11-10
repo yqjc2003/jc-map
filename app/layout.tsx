@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import "maplibre-gl/dist/maplibre-gl.css";
 import "./globals.css";
+import { ThemeProvider } from "@/components/theme-provider";
 
 export const metadata: Metadata = {
   title: "JC Map - 地理数据可视化",
@@ -32,8 +33,9 @@ export const metadata: Metadata = {
  * viewportFit: "cover" 让页面延伸到刘海 / home 指示条区域，
  * 配合 CSS 里的 env(safe-area-inset-*) 让开安全区。
  *
- * themeColor 让 iOS Safari 的地址栏 / 状态栏跟地图深色底一致，
- * 避免滚动时出现一条突兀的白色横条。
+ * themeColor 这里只给出夜间的默认值；实际颜色由 ThemeProvider 在运行时
+ * 按系统时间切换（见 components/theme-provider.tsx），
+ * 这样 iOS Safari 的地址栏 / 状态栏不会跟实际主题对不上。
  */
 export const viewport: Viewport = {
   width: "device-width",
@@ -43,14 +45,32 @@ export const viewport: Viewport = {
   themeColor: "#0a0e17",
 };
 
+/**
+ * 首屏防闪烁脚本
+ *
+ * 在 React 水合之前就按本地时间把 <html data-theme> 写好，
+ * 否则服务端渲染出来的夜间样式会先闪一下再切到白天。
+ *
+ * 规则必须与 lib/theme/day-night.ts 保持一致（06:00 ~ 18:00 为白天）。
+ */
+const THEME_INIT_SCRIPT = `(function(){try{var h=new Date().getHours();var t=(h>=6&&h<18)?"day":"night";var e=document.documentElement;e.dataset.theme=t;var c=t==="day"?"#f8fafc":"#0a0e17";var m=document.querySelectorAll('meta[name="theme-color"]');for(var i=0;i<m.length;i++){m[i].setAttribute("content",c);}}catch(_){}})();`;
+
 export default function RootLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
   return (
-    <html lang="zh-CN">
-      <body>{children}</body>
+    /*
+     * suppressHydrationWarning：首屏脚本会在 React 水合之前往 <html> 上写
+     * data-theme（避免白天模式闪一下夜间样式），这与服务端渲染的 <html>
+     * 属性对不上。React 不会去改这个属性，只是会报一个告警，这里显式静音。
+     */
+    <html lang="zh-CN" suppressHydrationWarning>
+      <body>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+        <ThemeProvider>{children}</ThemeProvider>
+      </body>
     </html>
   );
 }

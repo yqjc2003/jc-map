@@ -334,8 +334,16 @@ html[data-theme="night"] .maplibregl-ctrl-attrib-button {
  * 圆角与项目其它地图按钮（.icon-btn / .map-locate-btn）保持一致，
  * 都用 var(--radius) 圆角矩形 —— 之前这里是 50% 的正圆，
  * 展开后和版权面板（圆角矩形）放在一起会显得边框形状不统一。
+ *
+ * 展开方向：**向右**弹出，不向上。
+ * 版权面板如果留在文档流里（向上把这一列撑开），
+ * 左下角整列就会变高，比例尺被顶得往上跑；
+ * 改成绝对定位浮在 ⓘ 右侧，这一列的高度始终只有按钮那么高，
+ * 比例尺的位置一动不动。
  */
 .map-copyright {
+  /* 面板要贴着 ⓘ 右边展开，这里是它的定位参照 */
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -369,11 +377,25 @@ html[data-theme="night"] .maplibregl-ctrl-attrib-button {
   border-color: var(--border-strong);
 }
 
+/**
+ * 版权面板：绝对定位，浮在 ⓘ 按钮右侧
+ *
+ * - left: calc(100% + 8px)：紧挨着 ⓘ 右边，留 8px 间隙
+ * - bottom: 0：底边与 ⓘ 对齐，面板向上展开
+ *   （屏幕底部还压着移动端抽屉，往下展开会顶出可视区）
+ * - width: max-content：绝对定位元素的可用宽度受限于父容器那 26px 的宽度，
+ *   不显式给宽度的话文字会被挤成「一个单词一行」；
+ *   用 max-content 取自然宽度，再由 max-width 限制换行宽度。
+ */
 .map-copyright-body {
+  position: absolute;
+  left: calc(100% + 8px);
+  bottom: 0;
+  width: max-content;
+  max-width: min(300px, 70vw);
   display: flex;
   align-items: flex-start;
   gap: 6px;
-  max-width: 300px;
   padding: 0.375rem 0.5rem;
   background: var(--attrib-bg);
   border: 1px solid var(--border);

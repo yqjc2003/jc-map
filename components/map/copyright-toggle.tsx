@@ -15,6 +15,10 @@
  *
  * 位置：与比例尺一起挂在 .map-bottom-left 容器里（见 map-bottom-left.tsx），
  * 比例尺在上、ⓘ 在下。
+ *
+ * 展开方向：版权面板绝对定位浮在 ⓘ **右侧**（样式见 globals.css）。
+ * 如果让它留在文档流里向上撑开，左下角这一列就会变高，
+ * 比例尺会被顶得往上跑。
  */
 
 import { useState } from "react";

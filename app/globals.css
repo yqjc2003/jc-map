@@ -46,6 +46,15 @@
   --panel-solid: rgba(15, 19, 30, 0.96);
   --surface-solid: rgba(19, 24, 38, 0.96);
 
+  /*
+   * 右上角工具栏按钮底色
+   *
+   * 常态用半透明（配合毛玻璃），鼠标悬停 / 本行展开时切成完全不透明，
+   * 让用户一眼看出「现在操作的是这一组」。
+   */
+  --toolbar-btn-bg: rgba(19, 24, 38, 0.62);
+  --toolbar-btn-bg-solid: #131826;
+
   /* MapLibre 内置控件的深色适配 */
   --maplibre-ctrl-bg: rgba(19, 24, 38, 0.9);
   --maplibre-ctrl-bg-hover: #1c2336;
@@ -88,6 +97,10 @@ html[data-theme="day"] {
 
   --panel-solid: rgba(255, 255, 255, 0.97);
   --surface-solid: rgba(255, 255, 255, 0.97);
+
+  /* 右上角工具栏按钮底色（白天主题：半透明白 → 不透明白） */
+  --toolbar-btn-bg: rgba(255, 255, 255, 0.66);
+  --toolbar-btn-bg-solid: #ffffff;
 
   --maplibre-ctrl-bg: rgba(255, 255, 255, 0.92);
   --maplibre-ctrl-bg-hover: #f1f5f9;
@@ -527,7 +540,13 @@ html[data-theme="night"] .maplibregl-ctrl-attrib-button {
   height: 6px;
   border-radius: 50%;
   background: var(--accent);
-  box-shadow: 0 0 0 1px var(--bg-overlay);
+  /*
+   * 外面套一圈按钮底色，把圆点和按钮背景隔开。
+   * 用 --toolbar-btn-bg 而不是 --bg-overlay：
+   * 工具栏按钮的底色已改成半透明的 --toolbar-btn-bg，
+   * 这里必须跟着用同一个色，否则圆点边缘会浮出一道多余的深色环。
+   */
+  box-shadow: 0 0 0 1px var(--toolbar-btn-bg);
 }
 
 .icon-btn {
@@ -573,6 +592,56 @@ html[data-theme="night"] .maplibregl-ctrl-attrib-button {
 
 .icon-btn.busy {
   animation: spin 1s linear infinite;
+}
+
+/* ===== 右上角工具栏按钮 =====
+ *
+ * 工具栏的图标**不用蓝色实底**：
+ *
+ * - 地图本身色彩已经很多，一排蓝底方块会显得突兀；
+ * - 蓝色实底在右下角那一列已经表示「该面板正在打开」，
+ *   右上角再复用同一套语义会让人分不清两处按钮的区别。
+ *
+ * 改为：
+ *
+ * - **常态**：半透明底（配合毛玻璃），图标用弱化色；
+ * - **悬停 / 本行展开**：底色转为完全不透明 ——
+ *   桌面端鼠标移入触发按钮时，本行选项同时铺开，
+ *   不透明的底色正好把「当前操作的是这一组」这件事说清楚；
+ * - **当前启用**：不再靠蓝底表达，改用 accent 色的图标 + 更亮的边框。
+ */
+.map-toolbar .icon-btn {
+  background: var(--toolbar-btn-bg);
+  border-color: var(--border);
+  color: var(--text-muted);
+}
+
+/* 当前启用项：图标着 accent 色，靠图标而不是底色区分 */
+.map-toolbar .icon-btn.active {
+  background: var(--toolbar-btn-bg);
+  border-color: var(--border-strong);
+  color: var(--accent);
+}
+
+/* 悬停 → 底色转不透明 */
+.map-toolbar .icon-btn:hover:not(:disabled) {
+  background: var(--toolbar-btn-bg-solid);
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+/* 悬停时若本身是当前启用项，图标仍保持 accent 色（别被上面的规则冲掉） */
+.map-toolbar .icon-btn.active:hover:not(:disabled) {
+  color: var(--accent);
+}
+
+/*
+ * 本行展开（桌面端 = 鼠标移入，触摸端 = 点按展开）时整行按钮都是不透明底。
+ * 放在 hover 规则之后：两者特异性相同时靠顺序决胜，展开态优先。
+ */
+.map-toolbar .toolbar-row.is-open .icon-btn {
+  background: var(--toolbar-btn-bg-solid);
+  border-color: var(--border-strong);
 }
 
 /** 独立于按钮的加载指示（用于面板内的行内 spinner） */
@@ -1458,6 +1527,21 @@ html[data-theme="night"] .maplibregl-ctrl-attrib-button {
 
   .icon-btn {
     background: var(--surface-solid);
+  }
+
+  /*
+   * 工具栏按钮的半透明底在移动端要加浓一点
+   *
+   * 移动端关掉了毛玻璃（见上一段），半透明底会直接透出地图内容，
+   * 图标清晰度会下降。这里把常态底色调浓，
+   * 仍然保留「半透明」的感觉，但保证图标看得清。
+   */
+  :root {
+    --toolbar-btn-bg: rgba(19, 24, 38, 0.78);
+  }
+
+  html[data-theme="day"] {
+    --toolbar-btn-bg: rgba(255, 255, 255, 0.85);
   }
 }
 

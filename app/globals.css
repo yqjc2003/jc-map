@@ -47,7 +47,10 @@
   --surface-solid: rgba(19, 24, 38, 0.96);
 
   /*
-   * 右上角工具栏按钮底色
+   * 地图图标按钮底色
+   *
+   * 右上角工具栏、左下角 ⓘ、右下角工具列共用这一套，
+   * 三个角落的观感才是一致的。
    *
    * 常态压到 20% 的半透明（配合毛玻璃），底图纹理基本透出来，
    * 按钮只剩一个淡淡的方框；鼠标悬停 / 本行展开时切成完全不透明，
@@ -57,8 +60,8 @@
    * 20% 是有意为之的统一观感，图标本身有颜色和描边，
    * 不靠底色撑着也不会看不清。
    */
-  --toolbar-btn-bg: rgba(19, 24, 38, 0.2);
-  --toolbar-btn-bg-solid: #131826;
+  --icon-btn-bg: rgba(19, 24, 38, 0.2);
+  --icon-btn-bg-solid: #131826;
 
   /* MapLibre 内置控件的深色适配 */
   --maplibre-ctrl-bg: rgba(19, 24, 38, 0.9);
@@ -103,9 +106,9 @@ html[data-theme="day"] {
   --panel-solid: rgba(255, 255, 255, 0.97);
   --surface-solid: rgba(255, 255, 255, 0.97);
 
-  /* 右上角工具栏按钮底色（白天主题：20% 半透明白 → 不透明白） */
-  --toolbar-btn-bg: rgba(255, 255, 255, 0.2);
-  --toolbar-btn-bg-solid: #ffffff;
+  /* 地图图标按钮底色（白天主题：20% 半透明白 → 不透明白） */
+  --icon-btn-bg: rgba(255, 255, 255, 0.2);
+  --icon-btn-bg-solid: #ffffff;
 
   --maplibre-ctrl-bg: rgba(255, 255, 255, 0.92);
   --maplibre-ctrl-bg-hover: #f1f5f9;
@@ -367,7 +370,8 @@ html[data-theme="night"] .maplibregl-ctrl-attrib-button {
   width: 26px;
   height: 26px;
   padding: 0;
-  background: var(--attrib-bg);
+  /* 与右上角工具栏、左下角其它图标同一套底色 */
+  background: var(--icon-btn-bg);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   color: var(--text-muted);
@@ -380,6 +384,7 @@ html[data-theme="night"] .maplibregl-ctrl-attrib-button {
 .map-copyright-button:hover {
   color: var(--text);
   border-color: var(--border-strong);
+  background: var(--icon-btn-bg-solid);
 }
 
 /**
@@ -609,11 +614,11 @@ html[data-theme="night"] .maplibregl-ctrl-attrib-button {
   background: var(--accent);
   /*
    * 外面套一圈按钮底色，把圆点和按钮背景隔开。
-   * 用 --toolbar-btn-bg 而不是 --bg-overlay：
-   * 工具栏按钮的底色已改成半透明的 --toolbar-btn-bg，
+   * 用 --icon-btn-bg 而不是 --bg-overlay：
+   * 图标按钮的底色已改成半透明的 --icon-btn-bg，
    * 这里必须跟着用同一个色，否则圆点边缘会浮出一道多余的深色环。
    */
-  box-shadow: 0 0 0 1px var(--toolbar-btn-bg);
+  box-shadow: 0 0 0 1px var(--icon-btn-bg);
 }
 
 .icon-btn {
@@ -678,21 +683,21 @@ html[data-theme="night"] .maplibregl-ctrl-attrib-button {
  * - **当前启用**：不再靠蓝底表达，改用 accent 色的图标 + 更亮的边框。
  */
 .map-toolbar .icon-btn {
-  background: var(--toolbar-btn-bg);
+  background: var(--icon-btn-bg);
   border-color: var(--border);
   color: var(--text-muted);
 }
 
 /* 当前启用项：图标着 accent 色，靠图标而不是底色区分 */
 .map-toolbar .icon-btn.active {
-  background: var(--toolbar-btn-bg);
+  background: var(--icon-btn-bg);
   border-color: var(--border-strong);
   color: var(--accent);
 }
 
 /* 悬停 → 底色转不透明 */
 .map-toolbar .icon-btn:hover:not(:disabled) {
-  background: var(--toolbar-btn-bg-solid);
+  background: var(--icon-btn-bg-solid);
   border-color: var(--border-strong);
   color: var(--text);
 }
@@ -707,7 +712,7 @@ html[data-theme="night"] .maplibregl-ctrl-attrib-button {
  * 放在 hover 规则之后：两者特异性相同时靠顺序决胜，展开态优先。
  */
 .map-toolbar .toolbar-row.is-open .icon-btn {
-  background: var(--toolbar-btn-bg-solid);
+  background: var(--icon-btn-bg-solid);
   border-color: var(--border-strong);
 }
 
@@ -1306,6 +1311,26 @@ html[data-theme="night"] .maplibregl-ctrl-attrib-button {
   gap: 8px;
 }
 
+/**
+ * 右下角四个面板入口：底色跟右上角工具栏一致（20% 半透明）
+ *
+ * 只作用于这一列（.map-panel-tools），不影响面板内部的 .icon-btn
+ * （那些按钮压在面板的实底上，跟着变透明会看不清）。
+ *
+ * :not(.active) 是必须的：
+ * 「面板已打开」的按钮继续用蓝色实底 —— 这是右下角独有的语义，
+ * 不能被这里的半透明底色覆盖掉。
+ */
+.map-panel-tools .icon-btn:not(.active) {
+  background: var(--icon-btn-bg);
+}
+
+/* 悬停 → 底色转不透明，跟右上角一致 */
+.map-panel-tools .icon-btn:not(.active):hover:not(:disabled) {
+  background: var(--icon-btn-bg-solid);
+  border-color: var(--border-strong);
+}
+
 /* ===== 定位按钮（右下角最后一枚） =====
  *
  * 位置交给 .map-bottom-right 统一安排，这里只管按钮本身
@@ -1332,7 +1357,8 @@ html[data-theme="night"] .maplibregl-ctrl-attrib-button {
   width: 30px;
   height: 30px;
   padding: 0;
-  background: var(--bg-overlay);
+  /* 与其它地图图标按钮同一套底色 */
+  background: var(--icon-btn-bg);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   color: var(--text-muted);
@@ -1344,7 +1370,8 @@ html[data-theme="night"] .maplibregl-ctrl-attrib-button {
 
 .map-locate-btn:hover:not(:disabled) {
   color: var(--text);
-  background: var(--bg-surface-hover);
+  background: var(--icon-btn-bg-solid);
+  border-color: var(--border-strong);
 }
 
 .map-locate-btn:disabled {
@@ -1597,13 +1624,20 @@ html[data-theme="night"] .maplibregl-ctrl-attrib-button {
   }
 
   /*
-   * 工具栏按钮的半透明底在移动端保持 20%
+   * 地图上的图标按钮（右上角工具栏 / 左下角 ⓘ / 右下角工具列）
+   * 在移动端保持 20% 半透明
    *
    * 移动端关掉了毛玻璃（见上一段），半透明底会直接透出地图内容。
    * 但这里不再像以前那样把常态底色调浓：
    * 20% 的通透感是全局统一的一版观感，
    * 图标靠自身的颜色和描边辨认，不依赖底色。
-   * 悬停 / 展开时仍然切到 --toolbar-btn-bg-solid（全不透明）。
+   * 悬停 / 展开时仍然切到 --icon-btn-bg-solid（全不透明）。
+   *
+   * 上面那条 .icon-btn { background: var(--surface-solid) }
+   * 只对**面板内部**的图标按钮生效（它们的底是面板的实底）；
+   * 浮在地图上的按钮由 .map-toolbar / .map-panel-tools /
+   * .map-copyright-button / .map-locate-btn 各自的规则接管，
+   * 特异性更高，不会被覆盖成实底。
    */
 }
 

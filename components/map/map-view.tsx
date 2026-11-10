@@ -16,7 +16,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { AttributionControl, Map, Popup, setWorkerUrl } from "maplibre-gl";
+import { AttributionControl, Map, Popup, ScaleControl, setWorkerUrl } from "maplibre-gl";
 import { MapContext, type MapContextValue, type PickingTarget } from "./map-context";
 import {
   buildStyle,
@@ -184,6 +184,14 @@ export default function MapView({
         // 天地图要求必须展示版权声明，放在左下角；
         // compact 模式下空间不够会自动折叠成一个 ⓘ 按钮，点开即可查看
         map.addControl(new AttributionControl({ compact: true }), "bottom-left");
+
+        // 比例尺：显示当前视野下屏幕上一段距离对应的实际米数 / 公里数。
+        // 同样放左下角，bottom-left 容器是 column-reverse，
+        // 后添加的比例尺正好落在版权（ⓘ）的上方。
+        map.addControl(
+          new ScaleControl({ maxWidth: 110, unit: "metric" }),
+          "bottom-left"
+        );
 
       // 3. 样式加载完成后再开放交互
       map.once("load", () => {

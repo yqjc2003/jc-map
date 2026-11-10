@@ -21,6 +21,7 @@ import { WeatherPanel } from "@/components/map/weather-panel";
 import { TyphoonPanel } from "@/components/map/typhoon-panel";
 import { NfzPanel } from "@/components/map/nfz-panel";
 import { LocateButton } from "@/components/map/locate-button";
+import { CopyrightToggle } from "@/components/map/copyright-toggle";
 import { PanelTools, type PanelKind } from "@/components/map/panel-tools";
 import {
   DEFAULT_PROJECTION_MODE,
@@ -105,6 +106,12 @@ export default function HomePage() {
           open={activePanel === "nfz"}
           onClose={() => setActivePanel(null)}
         />
+
+        {/*
+         * 左下角版权 ⓘ：默认收起，点开才显示完整版权声明
+         * （内部通过 portal 挂到 MapLibre 的左下角控件容器，排在比例尺下方）
+         */}
+        <CopyrightToggle basemap={basemap} />
 
         {/*
          * 右下角：四个功能面板入口 + 定位按钮，五个竖排。

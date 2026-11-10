@@ -2,7 +2,7 @@
   "name": "jc-map",
   "version": "0.1.0",
   "private": true,
-  "description": "基于 Next.js + MapLibre GL JS 的地理数据可视化应用，支持 2D / 倾斜 / 球体三档投影",
+  "description": "基于 Next.js + MapLibre GL JS 的地理数据可视化应用，支持 2D / 倾斜 / 3D 三档投影",
   "scripts": {
     "postinstall": "node scripts/copy-maplibre-assets.js",
     "dev": "next dev",

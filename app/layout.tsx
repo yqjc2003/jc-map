@@ -6,7 +6,7 @@ import { ThemeProvider } from "@/components/theme-provider";
 export const metadata: Metadata = {
   title: "JC Map - 地理数据可视化",
   description:
-    "基于 Next.js + MapLibre GL JS 的地理数据可视化应用，支持 2D / 倾斜 / 球体三档投影切换",
+    "基于 Next.js + MapLibre GL JS 的地理数据可视化应用，支持 2D / 倾斜 / 3D 三档投影切换",
   applicationName: "JC Map",
   /**
    * iOS「添加到主屏幕」后按独立应用运行，
@@ -51,6 +51,12 @@ export const viewport: Viewport = {
  * 在 React 水合之前就按本地时间把 <html data-theme> 写好，
  * 否则服务端渲染出来的夜间样式会先闪一下再切到白天。
  *
+ * 必须是**同步执行的原生内联 <script>**：
+ * - 放在 <body> 里的第一个子元素，浏览器解析到它时立即执行，
+ *   早于应用内容（加载遮罩）被解析和绘制；
+ * - 不能用 next/script 的 beforeInteractive —— 它会被改写成
+ *   `self.__next_s.push(...)`，要等运行时起来才执行，首帧仍会闪。
+ *
  * 规则必须与 lib/theme/day-night.ts 保持一致（06:00 ~ 18:00 为白天）。
  */
 const THEME_INIT_SCRIPT = `(function(){try{var h=new Date().getHours();var t=(h>=6&&h<18)?"day":"night";var e=document.documentElement;e.dataset.theme=t;var c=t==="day"?"#f8fafc":"#0a0e17";var m=document.querySelectorAll('meta[name="theme-color"]');for(var i=0;i<m.length;i++){m[i].setAttribute("content",c);}}catch(_){}})();`;
@@ -68,6 +74,7 @@ export default function RootLayout({
      */
     <html lang="zh-CN" suppressHydrationWarning>
       <body>
+        {/* 必须是 body 的第一个子元素：同步执行，早于首帧绘制 */}
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
         <ThemeProvider>{children}</ThemeProvider>
       </body>

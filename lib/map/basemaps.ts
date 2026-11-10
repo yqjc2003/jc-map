@@ -60,10 +60,22 @@ export interface RasterSourceSpec {
   attribution: string;
 }
 
+/**
+ * 底图类型（互斥，一次只显示一种）
+ *
+ * - imagery   天地图卫星影像（img_w）
+ * - vector    天地图矢量底图（vec_w）
+ * - hillshade 天地图地形晕染（ter_w，叠在卫星影像之上）
+ * - esri      Esri World Imagery（免 key，可显式选用，也可作为天地图不可用时的回退）
+ */
+export type BasemapKind = "imagery" | "vector" | "hillshade" | "esri";
+
 /** 底图资源集合 */
 export interface BasemapBundle {
-  /** 卫星影像底图 */
-  imagery: RasterSourceSpec;
+  /** 天地图卫星影像底图（未配置天地图 key 时为 null） */
+  imagery: RasterSourceSpec | null;
+  /** Esri World Imagery（免 key，始终存在） */
+  esri: RasterSourceSpec;
   /** 矢量底图（未配置天地图 key 时为 null） */
   vector: RasterSourceSpec | null;
   /** 影像注记（未配置天地图 key 时为 null） */
@@ -91,10 +103,20 @@ function tiandituTiles(service: string, layer: string): string[] {
   );
 }
 
-/** Esri World Imagery（免 key 回退，注意其行列号顺序是 {z}/{y}/{x}） */
+/** Esri World Imagery（免 key，注意其行列号顺序是 {z}/{y}/{x}） */
 const ESRI_TILES = [
   "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
 ];
+
+/** Esri World Imagery 栅格源（始终可用） */
+const ESRI_SOURCE: RasterSourceSpec = {
+  type: "raster",
+  tiles: ESRI_TILES,
+  tileSize: 256,
+  minzoom: 0,
+  maxzoom: 19,
+  attribution: ESRI_ATTRIBUTION,
+};
 
 /** 构造当前生效的底图资源集合 */
 export function getBasemaps(forceEsri = false): BasemapBundle {
@@ -110,6 +132,7 @@ export function getBasemaps(forceEsri = false): BasemapBundle {
 
     return {
       imagery: make("img", "img"),
+      esri: ESRI_SOURCE,
       vector: make("vec", "vec"),
       imageryAnnotation: make("cia", "cia"),
       vectorAnnotation: make("cva", "cva"),
@@ -119,14 +142,8 @@ export function getBasemaps(forceEsri = false): BasemapBundle {
   }
 
   return {
-    imagery: {
-      type: "raster",
-      tiles: ESRI_TILES,
-      tileSize: 256,
-      minzoom: 0,
-      maxzoom: 19,
-      attribution: ESRI_ATTRIBUTION,
-    },
+    imagery: null,
+    esri: ESRI_SOURCE,
     vector: null,
     imageryAnnotation: null,
     vectorAnnotation: null,
@@ -139,6 +156,7 @@ export function getBasemaps(forceEsri = false): BasemapBundle {
 export const LAYER_IDS = {
   background: "jc-background",
   imagery: "jc-imagery",
+  esri: "jc-esri",
   vector: "jc-vector",
   imageryAnnotation: "jc-imagery-annotation",
   vectorAnnotation: "jc-vector-annotation",
@@ -148,6 +166,7 @@ export const LAYER_IDS = {
 /** source id 常量 */
 export const SOURCE_IDS = {
   imagery: "jc-imagery-src",
+  esri: "jc-esri-src",
   vector: "jc-vector-src",
   imageryAnnotation: "jc-imagery-annotation-src",
   vectorAnnotation: "jc-vector-annotation-src",
@@ -162,25 +181,20 @@ export const SOURCE_IDS = {
  *
  * backgroundColor 是瓦片还没加载出来时的背景色，
  * 跟着昼夜主题走（见 lib/theme/day-night.ts）。
+ *
+ * initialBasemap 决定哪些图层初始可见 —— 避免地图先闪一下默认底图再切过去。
  */
 export function buildStyle(
   basemaps: BasemapBundle,
-  backgroundColor = "#0a0e17"
+  backgroundColor = "#0a0e17",
+  initialBasemap: BasemapKind = "imagery"
 ): StyleSpec {
-  const sources: Record<string, unknown> = {
-    [SOURCE_IDS.imagery]: basemaps.imagery,
-  };
+  const sources: Record<string, unknown> = {};
   const layers: Record<string, unknown>[] = [
     {
       id: LAYER_IDS.background,
       type: "background",
       paint: { "background-color": backgroundColor },
-    },
-    {
-      id: LAYER_IDS.imagery,
-      type: "raster",
-      source: SOURCE_IDS.imagery,
-      paint: { "raster-opacity": 1 },
     },
   ];
 
@@ -200,23 +214,28 @@ export function buildStyle(
     });
   };
 
-  if (basemaps.vector) {
-    pushRaster(SOURCE_IDS.vector, LAYER_IDS.vector, basemaps.vector, "none");
-  }
-  if (basemaps.imageryAnnotation) {
+  // Esri World Imagery：免 key 兜底源，同时也是底图组里的一个显式选项
+  pushRaster(
+    SOURCE_IDS.esri,
+    LAYER_IDS.esri,
+    basemaps.esri,
+    initialBasemap === "esri" ? "visible" : "none"
+  );
+
+  if (basemaps.imagery) {
     pushRaster(
-      SOURCE_IDS.imageryAnnotation,
-      LAYER_IDS.imageryAnnotation,
-      basemaps.imageryAnnotation,
-      "visible"
+      SOURCE_IDS.imagery,
+      LAYER_IDS.imagery,
+      basemaps.imagery,
+      initialBasemap === "imagery" ? "visible" : "none"
     );
   }
-  if (basemaps.vectorAnnotation) {
+  if (basemaps.vector) {
     pushRaster(
-      SOURCE_IDS.vectorAnnotation,
-      LAYER_IDS.vectorAnnotation,
-      basemaps.vectorAnnotation,
-      "none"
+      SOURCE_IDS.vector,
+      LAYER_IDS.vector,
+      basemaps.vector,
+      initialBasemap === "vector" ? "visible" : "none"
     );
   }
   if (basemaps.hillshade) {
@@ -224,7 +243,33 @@ export function buildStyle(
       SOURCE_IDS.hillshade,
       LAYER_IDS.hillshade,
       basemaps.hillshade,
-      "none"
+      initialBasemap === "hillshade" ? "visible" : "none"
+    );
+  }
+
+  /*
+   * 注记图层必须排在最后 —— MapLibre 按 style 里的数组顺序决定层级，
+   * 放在最后才能保证「地名标注」永远压在
+   * 卫星影像 / 矢量地图 / 地形晕染 / Esri 影像 之上，不会被晕染层盖住。
+   *
+   * 注记类型跟着底图走：矢量底图用 cva，其余用 cia，
+   * 否则两套注记会叠在一起。
+   */
+  const vectorBase = initialBasemap === "vector";
+  if (basemaps.imageryAnnotation) {
+    pushRaster(
+      SOURCE_IDS.imageryAnnotation,
+      LAYER_IDS.imageryAnnotation,
+      basemaps.imageryAnnotation,
+      vectorBase ? "none" : "visible"
+    );
+  }
+  if (basemaps.vectorAnnotation) {
+    pushRaster(
+      SOURCE_IDS.vectorAnnotation,
+      LAYER_IDS.vectorAnnotation,
+      basemaps.vectorAnnotation,
+      vectorBase ? "visible" : "none"
     );
   }
 

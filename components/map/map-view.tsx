@@ -30,6 +30,7 @@ import { DEFAULT_VIEW, MAX_PITCH } from "@/lib/map/map-config";
 import { reverseGeocode } from "@/lib/map/tianditu/api";
 import { useTheme } from "@/components/theme-provider";
 import { THEME_META } from "@/lib/theme/day-night";
+import type { BasemapKind } from "@/lib/map/basemaps";
 
 /** worker 静态资源地址（由 scripts/copy-maplibre-assets.js 拷贝到 public/） */
 const WORKER_URL = "/maplibre/maplibre-gl-worker.js";
@@ -46,12 +47,20 @@ function escapeHtml(text: string): string {
     .replace(/"/g, "&quot;");
 }
 
-export default function MapView({ children }: { children?: ReactNode }) {
+export default function MapView({
+  children,
+  initialBasemap = "imagery",
+}: {
+  children?: ReactNode;
+  /** 初始底图（URL 参数可能在挂载后才生效，用 ref 跟进最新值） */
+  initialBasemap?: BasemapKind;
+}) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<Map | null>(null);
   /** 当前昼夜模式（跟随系统时间） */
   const theme = useTheme();
   const themeRef = useRef(theme);
+  const initialBasemapRef = useRef(initialBasemap);
   const pickCallbackRef = useRef<
     ((point: { lon: number; lat: number }) => void) | null
   >(null);
@@ -114,6 +123,17 @@ export default function MapView({ children }: { children?: ReactNode }) {
     );
   }, [theme]);
 
+  /**
+   * 底图初始值
+   *
+   * URL 参数（?basemap=vector）是在挂载后才写进状态的，
+   * 而地图实例的 style 在初始化时就要定好初始可见图层，
+   * 所以这里用 ref 跟进最新值，地图初始化时读到的是最新选择。
+   */
+  useEffect(() => {
+    initialBasemapRef.current = initialBasemap;
+  }, [initialBasemap]);
+
   useEffect(() => {
     if (!containerRef.current) return;
 
@@ -157,9 +177,17 @@ export default function MapView({ children }: { children?: ReactNode }) {
 
         // 2. 创建 Map 实例
         const basemaps = getBasemaps(forceEsri);
+        // 天地图不可用时底图强制走 Esri；否则用页面选中的那一种
+        const initialBasemap: BasemapKind = forceEsri
+          ? "esri"
+          : initialBasemapRef.current;
         map = new Map({
           container: containerRef.current as HTMLDivElement,
-          style: buildStyle(basemaps, THEME_META[themeRef.current].mapBackground),
+          style: buildStyle(
+            basemaps,
+            THEME_META[themeRef.current].mapBackground,
+            initialBasemap
+          ),
           center: DEFAULT_VIEW.center,
           zoom: DEFAULT_VIEW.zoom,
           pitch: DEFAULT_VIEW.pitch,

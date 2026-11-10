@@ -1,21 +1,25 @@
 "use client";
 
 /**
- * 底图切换（卫星影像 / 矢量）
+ * 底图切换（卫星影像 / 矢量地图 / 地形晕染 / Esri 影像）
  *
- * 通过切换栅格图层的可见性实现，不重建 source，
- * 因此切换是瞬时的，也不会重新拉取瓦片。
+ * 四者互斥，一次只显示一种底图。
  *
- * 底图状态由父组件持有，本组件在 value 变化时同步图层可见性。
+ * 图层可见性由 BasemapLayers 统一处理，本组件只负责按钮与状态：
+ * 两个组件都去 setLayoutProperty 同一批图层会互相覆盖，
+ * 所以可见性逻辑只保留一处。
+ *
+ * 天地图不可用（未配置 key 或域名白名单不匹配）时，
+ * 天地图的三个底图按钮置灰，底图自动回退到 Esri 影像。
  */
 
 import { useEffect, useState } from "react";
-import { Map as MapIcon, Satellite } from "lucide-react";
+import { Globe2, Map as MapIcon, Mountain, Satellite } from "lucide-react";
 import { useMap } from "./map-context";
 import { LAYER_IDS } from "@/lib/map/basemaps";
+import type { BasemapKind } from "@/lib/map/basemaps";
 
-/** 底图类型 */
-export type BasemapKind = "imagery" | "vector";
+export type { BasemapKind };
 
 interface BasemapSwitchProps {
   /** 当前底图 */
@@ -26,42 +30,42 @@ interface BasemapSwitchProps {
 
 export function BasemapSwitch({ value, onChange }: BasemapSwitchProps) {
   const { map, ready } = useMap();
+  /** 天地图未配置（回退 Esri）时没有矢量底图与晕渲图层 */
+  const [hasImagery, setHasImagery] = useState(false);
   const [hasVector, setHasVector] = useState(false);
+  const [hasHillshade, setHasHillshade] = useState(false);
 
   useEffect(() => {
     if (!map || !ready) return;
 
-    // 未配置天地图 key（或已回退到 Esri）时没有矢量底图
-    const vectorExists = Boolean(map.getLayer(LAYER_IDS.vector));
-    setHasVector(vectorExists);
+    const imagery = Boolean(map.getLayer(LAYER_IDS.imagery));
+    const vector = Boolean(map.getLayer(LAYER_IDS.vector));
+    const hillshade = Boolean(map.getLayer(LAYER_IDS.hillshade));
 
-    if (value === "vector" && !vectorExists) return;
+    setHasImagery(imagery);
+    setHasVector(vector);
+    setHasHillshade(hillshade);
 
-    map.setLayoutProperty(
-      LAYER_IDS.imagery,
-      "visibility",
-      value === "imagery" ? "visible" : "none"
-    );
-
-    if (vectorExists) {
-      map.setLayoutProperty(
-        LAYER_IDS.vector,
-        "visibility",
-        value === "vector" ? "visible" : "none"
-      );
+    // 当前选中的底图不存在（天地图不可用）时自动切到 Esri 影像
+    if (value === "imagery" && !imagery) onChange("esri");
+    else if (value === "vector" && !vector) onChange(imagery ? "imagery" : "esri");
+    else if (value === "hillshade" && !hillshade) {
+      onChange(imagery ? "imagery" : "esri");
     }
-  }, [map, ready, value]);
+  }, [map, ready, value, onChange]);
+
+  const missingNotice = "当前使用回退影像源，无此底图";
 
   return (
     <div className="icon-group" role="group" aria-label="底图">
       <button
         type="button"
         className={value === "imagery" ? "icon-btn active" : "icon-btn"}
-        disabled={!ready}
-        onClick={() => onChange("imagery")}
-        title="卫星影像底图"
+        disabled={!ready || !hasImagery}
+        title={hasImagery ? "卫星影像底图（天地图 img_w）" : missingNotice}
         aria-label="卫星影像底图"
         aria-pressed={value === "imagery"}
+        onClick={() => onChange("imagery")}
       >
         <Satellite size={16} strokeWidth={1.75} />
       </button>
@@ -69,12 +73,34 @@ export function BasemapSwitch({ value, onChange }: BasemapSwitchProps) {
         type="button"
         className={value === "vector" ? "icon-btn active" : "icon-btn"}
         disabled={!ready || !hasVector}
-        title={hasVector ? "矢量底图" : "当前使用回退影像源，无矢量底图"}
-        aria-label="矢量底图"
+        title={hasVector ? "矢量地图（天地图 vec_w）" : missingNotice}
+        aria-label="矢量地图"
         aria-pressed={value === "vector"}
         onClick={() => onChange("vector")}
       >
         <MapIcon size={16} strokeWidth={1.75} />
+      </button>
+      <button
+        type="button"
+        className={value === "hillshade" ? "icon-btn active" : "icon-btn"}
+        disabled={!ready || !hasHillshade}
+        title={hasHillshade ? "地形晕染（天地图 ter_w）" : missingNotice}
+        aria-label="地形晕染"
+        aria-pressed={value === "hillshade"}
+        onClick={() => onChange("hillshade")}
+      >
+        <Mountain size={16} strokeWidth={1.75} />
+      </button>
+      <button
+        type="button"
+        className={value === "esri" ? "icon-btn active" : "icon-btn"}
+        disabled={!ready}
+        title="Esri 影像（World Imagery，免 key 公开源）"
+        aria-label="Esri 影像"
+        aria-pressed={value === "esri"}
+        onClick={() => onChange("esri")}
+      >
+        <Globe2 size={16} strokeWidth={1.75} />
       </button>
     </div>
   );

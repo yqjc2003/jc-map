@@ -1,12 +1,12 @@
 "use client";
 
 /**
- * 投影切换（2D / 倾斜 / 球体）
+ * 投影切换（2D / 倾斜 / 3D）
  *
  * 基于 MapLibre 原生 setProjection()：
  * - 2D    mercator，pitch 0
  * - 倾斜  mercator + 俯仰，2.5D 观感
- * - 球体  globe，真地球球面
+ * - 3D    globe，真地球球面
  *
  * 投影状态由父组件持有，本组件在 mode 变化时把地图切到对应档位，
  * 因此 URL 参数（?view=globe）也能直接生效。

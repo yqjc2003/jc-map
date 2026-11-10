@@ -3,17 +3,19 @@
 /**
  * 图层开关
  *
- * - 地形晕渲：天地图 ter_w 晕渲底图，作为叠加层显示
- * - 地名注记：天地图 cia / cva 注记（影像注记 / 矢量注记）
+ * - 地名注记：天地图 cia / cva 注记（影像注记 / 矢量注记），
+ *   默认开启，且图层永远位于底图（卫星影像 / 矢量地图 / 地形晕染）之上
  * - 3D 地形：栅格 DEM（Terrarium）驱动 MapLibre 的 terrain，
  *   用于替代天地图「三维地形服务」——后者只提供 Cesium 插件接口，
  *   MapLibre 无法直接消费。
+ *
+ * 注记图层的可见性由 BasemapLayers 统一处理（它才知道当前底图是哪种，
+ * 注记要跟着底图切换 cia / cva），本组件只负责按钮与状态。
  */
 
 import { useCallback, useEffect } from "react";
-import { Box, Mountain, Tags } from "lucide-react";
+import { Box, Tags } from "lucide-react";
 import { useMap } from "./map-context";
-import { LAYER_IDS } from "@/lib/map/basemaps";
 
 /** DEM source id */
 const DEM_SOURCE_ID = "jc-dem-src";
@@ -39,10 +41,6 @@ function ensureDemSource(map: import("maplibre-gl").Map): void {
 }
 
 interface LayerSwitchProps {
-  /** 是否开启地形晕渲 */
-  hillshade: boolean;
-  /** 切换地形晕渲 */
-  onHillshadeChange: (value: boolean) => void;
   /** 是否开启地名注记 */
   annotation: boolean;
   /** 切换地名注记 */
@@ -54,56 +52,12 @@ interface LayerSwitchProps {
 }
 
 export function LayerSwitch({
-  hillshade,
-  onHillshadeChange,
   annotation,
   onAnnotationChange,
   terrain,
   onTerrainChange,
 }: LayerSwitchProps) {
   const { map, ready } = useMap();
-
-  const handleHillshade = useCallback(
-    (next: boolean) => {
-      if (!map || !ready) return;
-      // 未配置天地图 key 时没有晕渲图层
-      if (!map.getLayer(LAYER_IDS.hillshade)) return;
-      map.setLayoutProperty(
-        LAYER_IDS.hillshade,
-        "visibility",
-        next ? "visible" : "none"
-      );
-      onHillshadeChange(next);
-    },
-    [map, ready, onHillshadeChange]
-  );
-
-  const handleAnnotation = useCallback(
-    (next: boolean) => {
-      if (!map || !ready) return;
-
-      const imageryAnnotation = map.getLayer(LAYER_IDS.imageryAnnotation);
-      if (imageryAnnotation) {
-        map.setLayoutProperty(
-          LAYER_IDS.imageryAnnotation,
-          "visibility",
-          next ? "visible" : "none"
-        );
-      }
-
-      const vectorAnnotation = map.getLayer(LAYER_IDS.vectorAnnotation);
-      if (vectorAnnotation) {
-        map.setLayoutProperty(
-          LAYER_IDS.vectorAnnotation,
-          "visibility",
-          next ? "visible" : "none"
-        );
-      }
-
-      onAnnotationChange(next);
-    },
-    [map, ready, onAnnotationChange]
-  );
 
   /**
    * 应用 3D 地形
@@ -136,22 +90,11 @@ export function LayerSwitch({
     <div className="icon-group" role="group" aria-label="图层">
       <button
         type="button"
-        className={hillshade ? "icon-btn active" : "icon-btn"}
-        disabled={!ready}
-        onClick={() => handleHillshade(!hillshade)}
-        title="地形晕渲（天地图 ter_w）"
-        aria-label="地形晕渲"
-        aria-pressed={hillshade}
-      >
-        <Mountain size={16} strokeWidth={1.75} />
-      </button>
-      <button
-        type="button"
         className={annotation ? "icon-btn active" : "icon-btn"}
         disabled={!ready}
-        onClick={() => handleAnnotation(!annotation)}
-        title="地名注记（天地图 cia / cva）"
-        aria-label="地名注记"
+        onClick={() => onAnnotationChange(!annotation)}
+        title="地名标注（天地图 cia / cva，始终位于底图之上）"
+        aria-label="地名标注"
         aria-pressed={annotation}
       >
         <Tags size={16} strokeWidth={1.75} />

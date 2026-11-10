@@ -50,7 +50,7 @@ export const PROJECTION_MODES: Record<ProjectionMode, ProjectionModeConfig> = {
     bearing: -15,
   },
   globe: {
-    label: "球体",
+    label: "3D",
     projection: { type: "globe" },
     pitch: 0,
     bearing: 0,

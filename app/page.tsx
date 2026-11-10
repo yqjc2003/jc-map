@@ -71,14 +71,16 @@ function MapStatus() {
 
 export default function HomePage() {
   const [mode, setMode] = useState<ProjectionMode>(DEFAULT_PROJECTION_MODE);
-  const [basemap, setBasemap] = useState<BasemapKind>("imagery");
-  const [hillshade, setHillshade] = useState(false);
+  // 天地图不可用（未配置 key）时默认用 Esri 影像
+  const [basemap, setBasemap] = useState<BasemapKind>(
+    hasTiandituKey ? "imagery" : "esri"
+  );
   const [annotation, setAnnotation] = useState(true);
   const [terrain, setTerrain] = useState(true);
   const [activePanel, setActivePanel] = useState<PanelKind | null>(null);
 
   // 支持用 URL 参数直接进入指定视图，方便分享：
-  //   ?view=2d|tilt|globe    &basemap=imagery|vector
+  //   ?view=2d|tilt|globe    &basemap=imagery|vector|hillshade|esri
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const view = params.get("view");
@@ -87,21 +89,24 @@ export default function HomePage() {
     if (view && view in PROJECTION_MODES) {
       setMode(view as ProjectionMode);
     }
-    if (base === "imagery" || base === "vector") {
+    if (
+      base === "imagery" ||
+      base === "vector" ||
+      base === "hillshade" ||
+      base === "esri"
+    ) {
       setBasemap(base);
     }
   }, []);
 
   return (
     <main className="page-main">
-      <MapView>
+      <MapView initialBasemap={basemap}>
         <Toolbar
           mode={mode}
           onModeChange={setMode}
           basemap={basemap}
           onBasemapChange={setBasemap}
-          hillshade={hillshade}
-          onHillshadeChange={setHillshade}
           annotation={annotation}
           onAnnotationChange={setAnnotation}
           terrain={terrain}

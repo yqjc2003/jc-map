@@ -177,13 +177,50 @@ a {
   height: 100%;
 }
 
+/**
+ * 地图画布：固定定位，铺满整个布局视口
+ *
+ * 为什么不用流式布局：iOS Safari 26 的底部工具栏是**浮在页面之上**的，
+ * 页面用 100dvh 只能铺到工具栏上沿，下方会露出 html/body 的背景色 ——
+ * 在 iPhone 上就是地图底下那条突兀的白边。
+ *
+ * 改成 fixed + 100% 之后，画布按布局视口（= 整个 web view）铺满，
+ * 地图像素一直延伸到 Safari 工具栏底下，白边随之消失。
+ *
+ * 祖先链上没有 transform / filter / contain，
+ * 固定定位的包含块就是视口，.page-main 的 overflow: hidden 裁不到它。
+ *
+ * 控件不受影响：它们仍然待在 .map-container（100dvh）里定位，
+ * 相对可见区摆放，不会被 Safari 工具栏压住。
+ */
 .map-canvas {
+  position: fixed;
+  top: 0;
+  left: 0;
   width: 100%;
   height: 100%;
 }
 
 .map-canvas canvas {
   outline: none;
+}
+
+/**
+ * 可见区高度探针
+ *
+ * iOS Safari 的工具栏浮在页面上方，布局视口比可见区高出一截，
+ * 地图铺满后视觉重心会偏低。用一个 100dvh 的隐藏元素量出可见高度，
+ * 与画布高度（布局视口）的差值交给 MapLibre 的 padding.bottom，
+ * 把地图焦点顶回可见区中央。同步逻辑见 map-view.tsx。
+ */
+.map-viewport-probe {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 100dvh;
+  pointer-events: none;
+  visibility: hidden;
 }
 
 /* MapLibre 控件微调 */
@@ -374,8 +411,11 @@ html[data-theme="night"] .maplibregl-ctrl-attrib-button {
 }
 
 /* ===== 加载 / 错误状态 ===== */
+
+/* 固定定位：跟地图画布一样铺满布局视口，
+ * 加载中的底色不会在 Safari 工具栏上方留出半截空白 */
 .map-loading {
-  position: absolute;
+  position: fixed;
   inset: 0;
   display: flex;
   flex-direction: column;

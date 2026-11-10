@@ -53,6 +53,8 @@ export default function MapView({
   initialBasemap?: BasemapKind;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
+  /** 可见区高度探针（CSS 里写的 100dvh），用来量出被浏览器工具栏盖住的高度 */
+  const probeRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<Map | null>(null);
   /** 当前昼夜模式（跟随系统时间） */
   const theme = useTheme();
@@ -306,6 +308,47 @@ export default function MapView({
     };
   }, []);
 
+  /**
+   * 可见区高度补偿
+   *
+   * iOS Safari 26 的底部工具栏浮在页面之上：布局视口（fixed 的包含块）
+   * 比可见区高出一截。地图画布改成 fixed 铺满布局视口之后，
+   * 地图焦点会整体偏低（偏到被工具栏盖住的那半截里）。
+   *
+   * 两个高度一比就知道差多少：
+   * - 画布是 fixed + 100%，高度 = 布局视口高度
+   * - 探针是 100dvh，高度 = 可见区高度
+   * 差值就是被工具栏压住的那截，用 padding.bottom 让出来，
+   * 地图焦点重新落在可见区中央。
+   *
+   * 桌面端两者相等，差值为 0，等于不做任何补偿。
+   */
+  useEffect(() => {
+    const map = mapRef.current;
+    const canvas = containerRef.current;
+    const probe = probeRef.current;
+    if (!map || !canvas || !probe) return;
+
+    const syncPadding = () => {
+      const layoutHeight = canvas.clientHeight;
+      const visibleHeight = probe.clientHeight;
+      if (!layoutHeight || !visibleHeight) return;
+
+      const bleed = layoutHeight - visibleHeight;
+      // 差值明显异常时（例如老浏览器不认 dvh，探针高度为 0）宁可不做补偿
+      const bottom = bleed > 0 && bleed < layoutHeight / 3 ? bleed : 0;
+      map.setPadding({ top: 0, right: 0, bottom, left: 0 });
+    };
+
+    syncPadding();
+
+    // 旋转屏幕 / 浏览器工具栏收起展开都会改变布局视口高度，重新对一次
+    const observer = new ResizeObserver(syncPadding);
+    observer.observe(canvas);
+    observer.observe(probe);
+    return () => observer.disconnect();
+  }, [ctxValue.ready]);
+
   // 把 setPicking / onPick 注入 Context（组件只创建一次，无需放进依赖数组）
   const contextValue: MapContextValue = {
     ...ctxValue,
@@ -320,6 +363,8 @@ export default function MapView({
     <MapContext.Provider value={contextValue}>
       <div className="map-container">
         <div ref={containerRef} className="map-canvas" />
+        {/* 可见区高度探针，只用来量高度，不参与布局 */}
+        <div ref={probeRef} className="map-viewport-probe" aria-hidden="true" />
         {!ctxValue.ready && !ctxValue.error && (
           <div className="map-loading">
             <div className="map-loading-spinner" />

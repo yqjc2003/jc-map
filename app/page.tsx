@@ -23,7 +23,6 @@ import { NfzPanel } from "@/components/map/nfz-panel";
 import { LocateButton } from "@/components/map/locate-button";
 import { MapBottomLeft } from "@/components/map/map-bottom-left";
 import { PanelTools, type PanelKind } from "@/components/map/panel-tools";
-import { ViewportDebug } from "@/components/map/viewport-debug";
 import {
   DEFAULT_PROJECTION_MODE,
   PROJECTION_MODES,
@@ -51,16 +50,11 @@ export default function HomePage() {
   const [annotation, setAnnotation] = useState(true);
   const [terrain, setTerrain] = useState(true);
   const [activePanel, setActivePanel] = useState<PanelKind | null>(null);
-  /** 视口诊断面板（临时）：?debug=viewport 时显示 iOS Safari 的视口数值 */
-  const [showDebug, setShowDebug] = useState(false);
 
   // 支持用 URL 参数直接进入指定视图，方便分享：
   //   ?view=2d|tilt|globe    &basemap=imagery|vector|hillshade|esri
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (params.get("debug") === "viewport") {
-      setShowDebug(true);
-    }
     const view = params.get("view");
     const base = params.get("basemap");
 
@@ -131,8 +125,6 @@ export default function HomePage() {
           <LocateButton />
         </div>
       </MapView>
-
-      {showDebug && <ViewportDebug />}
     </main>
   );
 }

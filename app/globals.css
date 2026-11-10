@@ -80,7 +80,20 @@
  * 只覆盖变量，结构与布局完全复用夜间主题。
  */
 html[data-theme="day"] {
-  --bg-base: #eef2f7;
+  /*
+   * 页面底色 = 地图底色（与 lib/theme/day-night.ts 的 mapBackground 一致）
+   *
+   * iOS Safari 浏览器模式下，文档只能渲染在布局视口里
+   * （状态栏下沿 → 底部工具栏上沿，实测 714px），
+   * 上下的状态栏区、工具栏预留带不在文档渲染范围内，
+   * Safari 会拿**页面底色**去补这两条边。
+   *
+   * 所以这里让页面底色跟地图底色取同一个值：
+   * 换成矢量 / 山体阴影底图时，上下两条边与地图底色完全一致，看不出接缝；
+   * 卫星影像底图下这两条边是浅色（地图本身是深色影像，接缝在所难免）。
+   * 夜间主题本来就是同一个值（#0a0e17）。
+   */
+  --bg-base: #e8eef7;
   --bg-surface: #ffffff;
   --bg-surface-hover: #f1f5f9;
   --bg-overlay: rgba(255, 255, 255, 0.88);
@@ -234,54 +247,6 @@ a {
   height: 100dvh;
   pointer-events: none;
   visibility: hidden;
-}
-
-/* ===== 视口诊断面板（临时，排查 iOS Safari 白边用） =====
- *
- * 只在 URL 带 ?debug=viewport 时出现，排查完连同 viewport-debug.tsx 一起删。
- */
-.viewport-debug-probes,
-.viewport-debug-safe {
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 0;
-  pointer-events: none;
-  visibility: hidden;
-}
-
-.viewport-debug-safe {
-  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)
-    env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
-}
-
-.viewport-debug {
-  position: fixed;
-  top: 0;
-  left: 0;
-  z-index: 9999;
-  max-width: 100vw;
-  padding: 8px 10px;
-  background: rgba(0, 0, 0, 0.82);
-  color: #e2e8f0;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 11px;
-  line-height: 1.5;
-  pointer-events: none;
-}
-
-.viewport-debug div {
-  display: flex;
-  gap: 8px;
-  justify-content: space-between;
-}
-
-.viewport-debug span {
-  color: #94a3b8;
-}
-
-.viewport-debug b {
-  font-weight: 600;
 }
 
 /* MapLibre 控件微调 */

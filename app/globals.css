@@ -1189,8 +1189,12 @@ html[data-theme="night"] .maplibregl-ctrl-attrib-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 34px;
-  height: 34px;
+  /*
+   * 尺寸与 .icon-btn 保持一致（桌面 30px、触摸端 40px），
+   * 否则右下角竖排的五个按钮大小不一，定位按钮会明显突出。
+   */
+  width: 30px;
+  height: 30px;
   padding: 0;
   background: var(--bg-overlay);
   border: 1px solid var(--border);

@@ -94,7 +94,7 @@ export function LocateButton() {
         title="定位到当前位置"
         aria-label="定位到当前位置"
       >
-        <LocateFixed size={18} strokeWidth={1.75} />
+        <LocateFixed size={16} strokeWidth={1.75} />
       </button>
     </div>
   );

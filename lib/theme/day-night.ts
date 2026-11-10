@@ -22,22 +22,24 @@ export const DAY_END_HOUR = 18;
 export interface ThemeMeta {
   /** 中文名 */
   label: string;
-  /** 地图底色（瓦片还没加载出来时的背景层颜色） */
-  mapBackground: string;
   /** 浏览器地址栏 / 状态栏颜色（theme-color） */
   themeColor: string;
 }
 
-/** 主题元信息表 */
+/**
+ * 主题元信息表
+ *
+ * 注意：地图底色不在这里 —— 它跟的是**底图**而不是昼夜主题
+ * （卫星影像本身是暗的，页面底色也必须跟着暗），
+ * 见 lib/map/basemaps.ts 的 BASEMAP_BACKGROUND。
+ */
 export const THEME_META: Record<ThemeMode, ThemeMeta> = {
   day: {
     label: "白天模式",
-    mapBackground: "#e8eef7",
     themeColor: "#f8fafc",
   },
   night: {
     label: "黑夜模式",
-    mapBackground: "#0a0e17",
     themeColor: "#0a0e17",
   },
 };

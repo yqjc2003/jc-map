@@ -81,17 +81,11 @@
  */
 html[data-theme="day"] {
   /*
-   * 页面底色 = 地图底色（与 lib/theme/day-night.ts 的 mapBackground 一致）
+   * 页面底色的兜底值（真正生效的是下面的「底图色板」）
    *
-   * iOS Safari 浏览器模式下，文档只能渲染在布局视口里
-   * （状态栏下沿 → 底部工具栏上沿，实测 714px），
-   * 上下的状态栏区、工具栏预留带不在文档渲染范围内，
-   * Safari 会拿**页面底色**去补这两条边。
-   *
-   * 所以这里让页面底色跟地图底色取同一个值：
-   * 换成矢量 / 山体阴影底图时，上下两条边与地图底色完全一致，看不出接缝；
-   * 卫星影像底图下这两条边是浅色（地图本身是深色影像，接缝在所难免）。
-   * 夜间主题本来就是同一个值（#0a0e17）。
+   * iOS Safari 浏览器模式下，文档只能渲染在布局视口里，
+   * 上下两条带由 Safari 拿**页面底色**去补，
+   * 所以这个色必须贴着当前底图的色调 —— 见下方 html[data-basemap=*]。
    */
   --bg-base: #e8eef7;
   --bg-surface: #ffffff;
@@ -130,6 +124,41 @@ html[data-theme="day"] {
   --maplibre-ctrl-border-radius: 6px;
   --maplibre-ctrl-icon-color: #64748b;
   --maplibre-ctrl-icon-color-hover: #0f172a;
+}
+
+/* ===== 底图色板 =====
+ *
+ * 页面根背景色（--bg-base）跟的是**底图**，不是昼夜主题。
+ *
+ * 原因（iPhone 真机截图像素实测）：
+ * - Safari 浏览器模式下，文档只渲染在布局视口里：
+ *   状态栏下沿（CSS 61.7px）→ 底部工具栏上沿（CSS 776.7px），中间 715px 是地图；
+ * - 上下两条带不在文档渲染范围内，Safari 拿**页面根背景色**补 ——
+ *   实测那两条带的像素是 #E9EDF6 / #E9EDF8，正好等于当时的 --bg-base（#e8eef7）。
+ *
+ * 所以这个色必须贴着当前底图的色调：
+ * 卫星影像本身是暗的，页面底色也必须是暗的，
+ * 否则上下两条带就是刺眼的白边 —— 用卫星影像时最明显。
+ * 矢量底图是近白的纸面 + 淡蓝水面，取浅蓝灰；
+ * 地形晕渲是浅绿粉彩，取浅灰绿。
+ *
+ * 放在昼夜主题块之后：特异性相同，按源码顺序后者生效。
+ * 取值与 lib/map/basemaps.ts 的 BASEMAP_BACKGROUND 保持一致。
+ */
+html[data-basemap="imagery"] {
+  --bg-base: #141a13;
+}
+
+html[data-basemap="esri"] {
+  --bg-base: #141a13;
+}
+
+html[data-basemap="vector"] {
+  --bg-base: #e8eef7;
+}
+
+html[data-basemap="hillshade"] {
+  --bg-base: #e6ece9;
 }
 
 /* ===== Reset ===== */

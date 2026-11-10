@@ -70,6 +70,51 @@ export interface RasterSourceSpec {
  */
 export type BasemapKind = "imagery" | "vector" | "hillshade" | "esri";
 
+/** 默认底图：有天地图 key 用天地图卫星影像，否则用免 key 的 Esri 影像 */
+export const DEFAULT_BASEMAP: BasemapKind = hasTiandituKey ? "imagery" : "esri";
+
+/**
+ * 各底图对应的「底色」
+ *
+ * 这个颜色有两处用途，必须保持一致：
+ *
+ * 1. MapLibre 内联 style 里 background 图层的颜色 ——
+ *    瓦片还没加载出来时露出来的那层底。
+ * 2. 页面根背景色（CSS 变量 --bg-base）——
+ *    iOS Safari 浏览器模式下文档只渲染在布局视口里，
+ *    状态栏区和底部工具栏预留带不在文档渲染范围内，
+ *    Safari 会拿**页面根背景色**去补这两条带
+ *    （真机截图像素实测：预留带 #E9EDF6，正好等于当时的 --bg-base）。
+ *
+ * 所以这个色跟的是**底图**，不是昼夜主题：
+ * 卫星影像本身是暗的，页面底色也必须是暗的，
+ * 否则上下两条带就是刺眼的白边（用卫星影像时最明显）。
+ * 矢量底图是近白的纸面 + 淡蓝水面，取浅蓝灰；
+ * 地形晕渲是浅绿粉彩，取浅灰绿。
+ */
+export const BASEMAP_BACKGROUND: Record<BasemapKind, string> = {
+  imagery: "#141a13",
+  esri: "#141a13",
+  vector: "#e8eef7",
+  hillshade: "#e6ece9",
+};
+
+/**
+ * 把请求的底图解析成实际能用的底图
+ *
+ * 没有天地图 key 时底图组里只有 Esri 影像，
+ * 请求 imagery / vector / hillshade 一律落到 esri，
+ * 免得界面显示「已选中矢量」而地图上其实还是 Esri。
+ */
+export function resolveBasemapKind(
+  requested: BasemapKind | null | undefined,
+  fallback: BasemapKind = DEFAULT_BASEMAP
+): BasemapKind {
+  const want = requested ?? fallback;
+  if (!hasTiandituKey && want !== "esri") return "esri";
+  return want;
+}
+
 /** 底图资源集合 */
 export interface BasemapBundle {
   /** 天地图卫星影像底图（未配置天地图 key 时为 null） */

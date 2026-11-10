@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "maplibre-gl/dist/maplibre-gl.css";
 import "./globals.css";
 import { ThemeProvider } from "@/components/theme-provider";
+import { DEFAULT_BASEMAP, hasTiandituKey } from "@/lib/map/basemaps";
 
 export const metadata: Metadata = {
   title: "我的地图",
@@ -51,6 +52,10 @@ export const viewport: Viewport = {
  * 在 React 水合之前就按本地时间把 <html data-theme> 写好，
  * 否则服务端渲染出来的夜间样式会先闪一下再切到白天。
  *
+ * 同时把 <html data-basemap> 也写好：页面根背景色（--bg-base）跟底图走，
+ * iOS Safari 浏览器模式下的状态栏区 / 工具栏预留带就是拿它补色的，
+ * 晚一步就会先闪一下主题色。
+ *
  * 必须是**同步执行的原生内联 <script>**：
  * - 放在 <body> 里的第一个子元素，浏览器解析到它时立即执行，
  *   早于应用内容（加载遮罩）被解析和绘制；
@@ -59,7 +64,7 @@ export const viewport: Viewport = {
  *
  * 规则必须与 lib/theme/day-night.ts 保持一致（06:00 ~ 18:00 为白天）。
  */
-const THEME_INIT_SCRIPT = `(function(){try{var h=new Date().getHours();var t=(h>=6&&h<18)?"day":"night";var e=document.documentElement;e.dataset.theme=t;var c=t==="day"?"#f8fafc":"#0a0e17";var m=document.querySelectorAll('meta[name="theme-color"]');for(var i=0;i<m.length;i++){m[i].setAttribute("content",c);}}catch(_){}})();`;
+const THEME_INIT_SCRIPT = `(function(){try{var h=new Date().getHours();var t=(h>=6&&h<18)?"day":"night";var e=document.documentElement;e.dataset.theme=t;var c=t==="day"?"#f8fafc":"#0a0e17";var m=document.querySelectorAll('meta[name="theme-color"]');for(var i=0;i<m.length;i++){m[i].setAttribute("content",c);}var b=new URLSearchParams(location.search).get("basemap");if(b!=="imagery"&&b!=="vector"&&b!=="hillshade"&&b!=="esri"){b="${DEFAULT_BASEMAP}";}else if(${hasTiandituKey ? "false" : "true"}&&b!=="esri"){b="esri";}e.dataset.basemap=b;}catch(_){}})();`;
 
 export default function RootLayout({
   children,

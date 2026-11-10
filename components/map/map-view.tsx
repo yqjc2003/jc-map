@@ -20,13 +20,12 @@ import { Map, Popup, setWorkerUrl } from "maplibre-gl";
 import { MapContext, type MapContextValue, type PickingTarget } from "./map-context";
 import {
   buildStyle,
+  BASEMAP_BACKGROUND,
   getBasemaps,
   LAYER_IDS,
 } from "@/lib/map/basemaps";
 import { DEFAULT_VIEW, MAX_PITCH } from "@/lib/map/map-config";
 import { reverseGeocode } from "@/lib/map/tianditu/api";
-import { useTheme } from "@/components/theme-provider";
-import { THEME_META } from "@/lib/theme/day-night";
 import type { BasemapKind } from "@/lib/map/basemaps";
 
 /** worker 静态资源地址（由 scripts/copy-maplibre-assets.js 拷贝到 public/） */
@@ -56,9 +55,6 @@ export default function MapView({
   /** 可见区高度探针（CSS 里写的 100dvh），用来量出被浏览器工具栏盖住的高度 */
   const probeRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<Map | null>(null);
-  /** 当前昼夜模式（跟随系统时间） */
-  const theme = useTheme();
-  const themeRef = useRef(theme);
   const initialBasemapRef = useRef(initialBasemap);
   const pickCallbackRef = useRef<
     ((point: { lon: number; lat: number }) => void) | null
@@ -100,26 +96,6 @@ export default function MapView({
   const unregisterInteractiveLayer = useCallback((layerId: string) => {
     interactiveLayersRef.current.delete(layerId);
   }, []);
-
-  /**
-   * 昼夜切换：同步地图背景色
-   *
-   * 地图底色（瓦片没加载出来时露出的底）在白天是浅色、夜间是深色，
-   * 跟着 UI 主题一起换。style 里已经带了一份初始颜色，
-   * 这里只负责运行中切换。
-   */
-  useEffect(() => {
-    themeRef.current = theme;
-
-    const map = mapRef.current;
-    if (!map || !map.getLayer(LAYER_IDS.background)) return;
-
-    map.setPaintProperty(
-      LAYER_IDS.background,
-      "background-color",
-      THEME_META[theme].mapBackground
-    );
-  }, [theme]);
 
   /**
    * 底图初始值
@@ -170,7 +146,7 @@ export default function MapView({
           container: containerRef.current as HTMLDivElement,
           style: buildStyle(
             basemaps,
-            THEME_META[themeRef.current].mapBackground,
+            BASEMAP_BACKGROUND[initialBasemap],
             initialBasemap
           ),
           center: DEFAULT_VIEW.center,
@@ -197,7 +173,7 @@ export default function MapView({
         loadedMap.setPaintProperty(
           LAYER_IDS.background,
           "background-color",
-          THEME_META[themeRef.current].mapBackground
+          BASEMAP_BACKGROUND[initialBasemap]
         );
         setCtxValue((prev) => ({ ...prev, map: loadedMap, ready: true }));
       });

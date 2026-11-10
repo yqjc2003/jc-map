@@ -24,12 +24,15 @@ import { LocateButton } from "@/components/map/locate-button";
 import { MapBottomLeft } from "@/components/map/map-bottom-left";
 import { PanelTools, type PanelKind } from "@/components/map/panel-tools";
 import {
+  DEFAULT_BASEMAP,
+  resolveBasemapKind,
+  type BasemapKind,
+} from "@/lib/map/basemaps";
+import {
   DEFAULT_PROJECTION_MODE,
   PROJECTION_MODES,
   type ProjectionMode,
 } from "@/lib/map/map-config";
-import { hasTiandituKey } from "@/lib/map/basemaps";
-import type { BasemapKind } from "@/components/map/basemap-switch";
 
 const MapView = dynamic(() => import("@/components/map/map-view"), {
   ssr: false,
@@ -44,12 +47,21 @@ const MapView = dynamic(() => import("@/components/map/map-view"), {
 export default function HomePage() {
   const [mode, setMode] = useState<ProjectionMode>(DEFAULT_PROJECTION_MODE);
   // 未配置天地图 key 时没有天地图底图，默认落在 Esri 影像上
-  const [basemap, setBasemap] = useState<BasemapKind>(
-    hasTiandituKey ? "imagery" : "esri"
-  );
+  const [basemap, setBasemap] = useState<BasemapKind>(DEFAULT_BASEMAP);
   const [annotation, setAnnotation] = useState(true);
   const [terrain, setTerrain] = useState(true);
   const [activePanel, setActivePanel] = useState<PanelKind | null>(null);
+
+  /**
+   * 底图色板：<html data-basemap> 决定页面根背景色
+   *
+   * iOS Safari 浏览器模式下，文档只渲染在布局视口里，
+   * 状态栏区和底部工具栏预留带由 Safari 拿页面根背景色去补，
+   * 所以这个属性必须跟着当前底图走，否则预留带会露出主题色的白边。
+   */
+  useEffect(() => {
+    document.documentElement.dataset.basemap = basemap;
+  }, [basemap]);
 
   // 支持用 URL 参数直接进入指定视图，方便分享：
   //   ?view=2d|tilt|globe    &basemap=imagery|vector|hillshade|esri
@@ -67,7 +79,8 @@ export default function HomePage() {
       base === "hillshade" ||
       base === "esri"
     ) {
-      setBasemap(base);
+      // 没有天地图 key 时这些底图根本不存在，落到 Esri 上
+      setBasemap(resolveBasemapKind(base));
     }
   }, []);
 

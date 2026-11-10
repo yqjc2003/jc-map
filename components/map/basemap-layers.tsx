@@ -24,7 +24,7 @@
 
 import { useEffect } from "react";
 import { useMap } from "./map-context";
-import { LAYER_IDS } from "@/lib/map/basemaps";
+import { BASEMAP_BACKGROUND, LAYER_IDS } from "@/lib/map/basemaps";
 import type { BasemapKind } from "@/lib/map/basemaps";
 
 interface BasemapLayersProps {
@@ -54,6 +54,21 @@ export function BasemapLayers({ basemap, annotation }: BasemapLayersProps) {
     setVisibility(LAYER_IDS.vector, basemap === "vector");
     setVisibility(LAYER_IDS.hillshade, basemap === "hillshade");
     setVisibility(LAYER_IDS.esri, basemap === "esri");
+
+    /*
+     * 底色跟着当前底图走
+     *
+     * 这层底是瓦片还没加载出来时露出来的，颜色必须和即将出现的底图同色调，
+     * 否则切底图时会闪一下异色。
+     * 页面根背景色（--bg-base）也是同一套色板，见 lib/map/basemaps.ts。
+     */
+    if (map.getLayer(LAYER_IDS.background)) {
+      map.setPaintProperty(
+        LAYER_IDS.background,
+        "background-color",
+        BASEMAP_BACKGROUND[basemap]
+      );
+    }
 
     // 注记跟随底图类型，且只有一层可见（否则两套注记会叠在一起）
     const useVectorAnnotation = basemap === "vector";

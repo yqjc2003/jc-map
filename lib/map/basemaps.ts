@@ -8,8 +8,8 @@
  * - cva_w  矢量注记
  * - ter_w  地形晕渲
  *
- * 未配置天地图 key 时自动回退到免 key 的 Esri World Imagery，
- * 保证地图不会白屏。
+ * 未配置天地图 key 时没有天地图图层，底图组里只有免 key 的 Esri World Imagery。
+ * 已配置的图层**不会自动回退**：选哪个就加载哪个。
  */
 
 import type { MapOptions } from "maplibre-gl";
@@ -66,7 +66,7 @@ export interface RasterSourceSpec {
  * - imagery   天地图卫星影像（img_w）
  * - vector    天地图矢量底图（vec_w）
  * - hillshade 天地图地形晕染（ter_w，叠在卫星影像之上）
- * - esri      Esri World Imagery（免 key，可显式选用，也可作为天地图不可用时的回退）
+ * - esri      Esri World Imagery（免 key，底图组里的显式选项）
  */
 export type BasemapKind = "imagery" | "vector" | "hillshade" | "esri";
 
@@ -84,8 +84,6 @@ export interface BasemapBundle {
   vectorAnnotation: RasterSourceSpec | null;
   /** 地形晕渲（未配置天地图 key 时为 null） */
   hillshade: RasterSourceSpec | null;
-  /** 当前是否在使用天地图 */
-  usingTianditu: boolean;
 }
 
 /**
@@ -118,9 +116,16 @@ const ESRI_SOURCE: RasterSourceSpec = {
   attribution: ESRI_ATTRIBUTION,
 };
 
-/** 构造当前生效的底图资源集合 */
-export function getBasemaps(forceEsri = false): BasemapBundle {
-  if (hasTiandituKey && !forceEsri) {
+/**
+ * 构造当前生效的底图资源集合
+ *
+ * 天地图的图层只要配置了 key 就一律建进 style ——
+ * 选哪个底图就加载哪个，**不做任何自动回退**：
+ * 天地图不可用（域名白名单不匹配等）时用户看到的就是一片空白，
+ * 这是用户自己的选择，不该被应用悄悄改成别的底图。
+ */
+export function getBasemaps(): BasemapBundle {
+  if (hasTiandituKey) {
     const make = (service: string, layer: string): RasterSourceSpec => ({
       type: "raster",
       tiles: tiandituTiles(service, layer),
@@ -137,7 +142,6 @@ export function getBasemaps(forceEsri = false): BasemapBundle {
       imageryAnnotation: make("cia", "cia"),
       vectorAnnotation: make("cva", "cva"),
       hillshade: make("ter", "ter"),
-      usingTianditu: true,
     };
   }
 
@@ -148,7 +152,6 @@ export function getBasemaps(forceEsri = false): BasemapBundle {
     imageryAnnotation: null,
     vectorAnnotation: null,
     hillshade: null,
-    usingTianditu: false,
   };
 }
 
@@ -278,71 +281,4 @@ export function buildStyle(
     sources: sources as StyleSpec["sources"],
     layers: layers as StyleSpec["layers"],
   } as StyleSpec;
-}
-
-/** 未配置天地图 key 时的界面提示 */
-export const MISSING_KEY_NOTICE =
-  "未配置 NEXT_PUBLIC_TIANDITU_KEY，当前使用 Esri World Imagery 回退影像源";
-
-/**
- * 探测天地图瓦片是否可用
- *
- * 天地图的浏览器端 key 会校验请求来源的域名白名单：
- * 域名没加入白名单时会返回 403 + 301007「域名不匹配」。
- *
- * 浏览器的 fetch 会自动带上 Referer，因此这里能在运行时判断
- * 「这个 key 在当前域名下能不能用」，从而决定是否回退到 Esri。
- */
-export async function probeTianditu(): Promise<{
-  ok: boolean;
-  reason?: string;
-}> {
-  if (!hasTiandituKey) {
-    return { ok: false, reason: "未配置 NEXT_PUBLIC_TIANDITU_KEY" };
-  }
-
-  // 取一张低层级的瓦片做探测
-  const url = tiandituTiles("img", "img")[0]
-    .replace("{z}", "3")
-    .replace("{y}", "3")
-    .replace("{x}", "6");
-
-  try {
-    // 探测最多等 6 秒，避免网络异常时地图迟迟不出来
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 6000);
-
-    let response: Response;
-    try {
-      response = await fetch(url, {
-        method: "GET",
-        mode: "cors",
-        signal: controller.signal,
-      });
-    } finally {
-      clearTimeout(timer);
-    }
-
-    if (response.ok) return { ok: true };
-
-    let reason = `HTTP ${response.status}`;
-    try {
-      const body = (await response.json()) as { msg?: string; resolve?: string };
-      reason = body.msg ?? body.resolve ?? reason;
-    } catch {
-      // 非 JSON 响应，保留 HTTP 状态码
-    }
-    return { ok: false, reason };
-  } catch (err) {
-    return {
-      ok: false,
-      reason: err instanceof Error ? err.message : "网络请求失败",
-    };
-  }
-}
-
-/** 天地图不可用时的界面提示 */
-export function tiandituUnavailableNotice(reason?: string): string {
-  const detail = reason ? `（${reason}）` : "";
-  return `天地图瓦片不可用${detail}：请到天地图 API 控制台把当前域名加入该 token 的域名白名单，现已临时回退到 Esri 影像`;
 }

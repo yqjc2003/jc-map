@@ -5,12 +5,13 @@
  *
  * 四者互斥，一次只显示一种底图。
  *
+ * **不做任何自动回退**：选哪个就加载哪个。
+ * 天地图拉不到（域名白名单不匹配等）时用户看到的就是一片空白，
+ * 不会偷偷换成别的底图，也不会弹提示框。
+ *
  * 图层可见性由 BasemapLayers 统一处理，本组件只负责按钮与状态：
  * 两个组件都去 setLayoutProperty 同一批图层会互相覆盖，
  * 所以可见性逻辑只保留一处。
- *
- * 天地图不可用（未配置 key 或域名白名单不匹配）时，
- * 天地图的三个底图按钮置灰，底图自动回退到 Esri 影像。
  */
 
 import { useEffect, useState } from "react";
@@ -30,31 +31,19 @@ interface BasemapSwitchProps {
 
 export function BasemapSwitch({ value, onChange }: BasemapSwitchProps) {
   const { map, ready } = useMap();
-  /** 天地图未配置（回退 Esri）时没有矢量底图与晕渲图层 */
+  /** 天地图图层是否存在（未配置 key 时不存在，这几个按钮不可用） */
   const [hasImagery, setHasImagery] = useState(false);
   const [hasVector, setHasVector] = useState(false);
   const [hasHillshade, setHasHillshade] = useState(false);
 
   useEffect(() => {
     if (!map || !ready) return;
+    setHasImagery(Boolean(map.getLayer(LAYER_IDS.imagery)));
+    setHasVector(Boolean(map.getLayer(LAYER_IDS.vector)));
+    setHasHillshade(Boolean(map.getLayer(LAYER_IDS.hillshade)));
+  }, [map, ready]);
 
-    const imagery = Boolean(map.getLayer(LAYER_IDS.imagery));
-    const vector = Boolean(map.getLayer(LAYER_IDS.vector));
-    const hillshade = Boolean(map.getLayer(LAYER_IDS.hillshade));
-
-    setHasImagery(imagery);
-    setHasVector(vector);
-    setHasHillshade(hillshade);
-
-    // 当前选中的底图不存在（天地图不可用）时自动切到 Esri 影像
-    if (value === "imagery" && !imagery) onChange("esri");
-    else if (value === "vector" && !vector) onChange(imagery ? "imagery" : "esri");
-    else if (value === "hillshade" && !hillshade) {
-      onChange(imagery ? "imagery" : "esri");
-    }
-  }, [map, ready, value, onChange]);
-
-  const missingNotice = "当前使用回退影像源，无此底图";
+  const missingNotice = "未配置天地图 key，无此底图";
 
   return (
     <div className="icon-group" role="group" aria-label="底图">

@@ -21,13 +21,12 @@ import { WeatherPanel } from "@/components/map/weather-panel";
 import { TyphoonPanel } from "@/components/map/typhoon-panel";
 import { NfzPanel } from "@/components/map/nfz-panel";
 import { LocateButton } from "@/components/map/locate-button";
-import { useMap } from "@/components/map/map-context";
 import {
   DEFAULT_PROJECTION_MODE,
   PROJECTION_MODES,
   type ProjectionMode,
 } from "@/lib/map/map-config";
-import { hasTiandituKey, MISSING_KEY_NOTICE } from "@/lib/map/basemaps";
+import { hasTiandituKey } from "@/lib/map/basemaps";
 import type { BasemapKind } from "@/components/map/basemap-switch";
 
 const MapView = dynamic(() => import("@/components/map/map-view"), {
@@ -40,38 +39,9 @@ const MapView = dynamic(() => import("@/components/map/map-view"), {
   ),
 });
 
-/**
- * 左下角提示条
- *
- * 平时不显示（投影 / 底图状态已经由右上角工具栏的图标表达了），
- * 只有出问题时才出现：天地图 key 未配置、域名白名单不匹配等。
- *
- * 渲染在 <MapView> 内部，因此可以读到 MapContext 里的提示信息。
- */
-function MapStatus() {
-  const { notice } = useMap();
-
-  const warnings = [
-    !hasTiandituKey ? MISSING_KEY_NOTICE : null,
-    notice,
-  ].filter((text): text is string => Boolean(text));
-
-  if (warnings.length === 0) return null;
-
-  return (
-    <div className="map-status">
-      {warnings.map((text) => (
-        <span key={text} className="map-status-warn">
-          {text}
-        </span>
-      ))}
-    </div>
-  );
-}
-
 export default function HomePage() {
   const [mode, setMode] = useState<ProjectionMode>(DEFAULT_PROJECTION_MODE);
-  // 天地图不可用（未配置 key）时默认用 Esri 影像
+  // 未配置天地图 key 时没有天地图底图，默认落在 Esri 影像上
   const [basemap, setBasemap] = useState<BasemapKind>(
     hasTiandituKey ? "imagery" : "esri"
   );
@@ -139,8 +109,6 @@ export default function HomePage() {
 
         {/* 右下角定位按钮 */}
         <LocateButton />
-
-        <MapStatus />
       </MapView>
     </main>
   );

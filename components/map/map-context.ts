@@ -23,8 +23,6 @@ export interface MapContextValue {
   ready: boolean;
   /** 致命错误信息（worker 加载失败、超时等） */
   error: string | null;
-  /** 非致命提示（如天地图域名白名单未配置而回退到 Esri） */
-  notice: string | null;
   /** 当前点选模式，null 表示普通模式（点击地图 → 逆地理编码） */
   picking: PickingTarget | null;
   /** 进入点选模式 */
@@ -46,7 +44,6 @@ const defaultValue: MapContextValue = {
   map: null,
   ready: false,
   error: null,
-  notice: null,
   picking: null,
   setPicking: () => {},
   onPick: () => {},

@@ -21,10 +21,7 @@ import { MapContext, type MapContextValue, type PickingTarget } from "./map-cont
 import {
   buildStyle,
   getBasemaps,
-  hasTiandituKey,
   LAYER_IDS,
-  probeTianditu,
-  tiandituUnavailableNotice,
 } from "@/lib/map/basemaps";
 import { DEFAULT_VIEW, MAX_PITCH } from "@/lib/map/map-config";
 import { reverseGeocode } from "@/lib/map/tianditu/api";
@@ -74,7 +71,6 @@ export default function MapView({
     map: null,
     ready: false,
     error: null,
-    notice: null,
     picking: null,
     setPicking: () => {},
     onPick: () => {},
@@ -155,32 +151,19 @@ export default function MapView({
         );
       }, LOAD_TIMEOUT);
 
-      // 0. 先探测天地图瓦片是否可用
-      //    浏览器端 key 会校验域名白名单，未配置时返回 403 + 301007，
-      //    这时回退到 Esri，避免整张地图空白。
-      let forceEsri = false;
-      if (hasTiandituKey) {
-        const probe = await probeTianditu();
-        if (disposed) return;
-        if (!probe.ok) {
-          forceEsri = true;
-          setCtxValue((prev) => ({
-            ...prev,
-            notice: tiandituUnavailableNotice(probe.reason),
-          }));
-        }
-      }
-
       try {
         // 1. 注入 worker 地址（必须在创建 Map 之前）
         setWorkerUrl(WORKER_URL);
 
         // 2. 创建 Map 实例
-        const basemaps = getBasemaps(forceEsri);
-        // 天地图不可用时底图强制走 Esri；否则用页面选中的那一种
-        const initialBasemap: BasemapKind = forceEsri
-          ? "esri"
-          : initialBasemapRef.current;
+        //    不做任何探测与自动回退：选哪个底图就加载哪个，
+        //    天地图拉不到（域名白名单不匹配等）就让它空着。
+        const basemaps = getBasemaps();
+        // 天地图图层不存在（未配置 key）时只能用 Esri
+        const initialBasemap: BasemapKind =
+          basemaps.imagery && initialBasemapRef.current !== "esri"
+            ? initialBasemapRef.current
+            : "esri";
         map = new Map({
           container: containerRef.current as HTMLDivElement,
           style: buildStyle(
@@ -218,11 +201,17 @@ export default function MapView({
       // 4. 错误监听：worker 加载失败时 MapLibre 只抛 error 事件，不会自动提示
       map.on("error", (e) => {
         const message = e?.error?.message ?? "未知错误";
-        console.error("[map] MapLibre error:", message);
-        // 瓦片 404 之类的资源错误不阻断交互，只记日志
-        // （ErrorEvent 类型上没有 sourceId，这里做一次安全收窄）
         const sourceId = (e as { sourceId?: string }).sourceId;
-        if (sourceId) return;
+        const isTileError = Boolean((e as { tile?: unknown }).tile) || Boolean(sourceId);
+
+        // 瓦片加载失败（403 域名不匹配 / 404 等）只记日志，不弹错误框：
+        // 底图是用户自己选的，加载不出来就让它空着，不该用提示框打断。
+        if (isTileError) {
+          console.warn("[map] 瓦片加载失败:", message);
+          return;
+        }
+
+        console.error("[map] MapLibre error:", message);
         setCtxValue((prev) => ({ ...prev, error: message }));
       });
 

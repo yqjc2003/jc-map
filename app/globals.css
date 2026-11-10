@@ -320,17 +320,19 @@ html[data-theme="night"] .maplibregl-ctrl-attrib-button {
   cursor: not-allowed;
 }
 
-/* ===== 图标工具栏 ===== */
+/* ===== 图标工具栏 =====
+ *
+ * 每行（.icon-group）只负责排布：横向排列 + **右对齐**，
+ * 自己不画任何背景框体。
+ *
+ * 外观全部下沉到每个 .icon-btn 上 —— 每个图标都是独立的一块，
+ * 有自己的底色、边框和阴影，彼此之间留出间隙、互不粘连。
+ */
 .icon-group {
   display: flex;
   align-items: center;
-  gap: 2px;
-  padding: 3px;
-  background: var(--bg-overlay);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow);
-  backdrop-filter: blur(8px);
+  justify-content: flex-end;
+  gap: 6px;
 }
 
 .icon-btn {
@@ -340,10 +342,13 @@ html[data-theme="night"] .maplibregl-ctrl-attrib-button {
   width: 30px;
   height: 30px;
   padding: 0;
-  background: transparent;
-  border: none;
+  /* 每个按钮自带独立外观（不再依附于整行的共同框体） */
+  background: var(--bg-overlay);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(8px);
   color: var(--text-muted);
-  border-radius: var(--radius-sm);
   cursor: pointer;
   transition: all var(--transition);
 }
@@ -351,10 +356,12 @@ html[data-theme="night"] .maplibregl-ctrl-attrib-button {
 .icon-btn:hover:not(:disabled) {
   color: var(--text);
   background: var(--bg-surface-hover);
+  border-color: var(--border-strong);
 }
 
 .icon-btn.active {
   background: var(--accent);
+  border-color: var(--accent);
   color: #ffffff;
 }
 
@@ -1106,14 +1113,10 @@ html[data-theme="night"] .maplibregl-ctrl-attrib-button {
     top: calc(8px + env(safe-area-inset-top, 0px));
     right: calc(8px + env(safe-area-inset-right, 0px));
     gap: 6px;
-    /* 各分组拉齐同宽，右上角形成整齐的一列而不是参差不齐 */
-    align-items: stretch;
+    /* 各行都贴着右边缘，右上角形成整齐的一列而不是参差不齐 */
+    align-items: flex-end;
     /* 抽屉层叠上来时工具栏仍然可点 */
     z-index: 40;
-  }
-
-  .icon-group {
-    justify-content: center;
   }
 
   .service-panel {
@@ -1194,7 +1197,7 @@ html[data-theme="night"] .maplibregl-ctrl-attrib-button {
    * 会明显拖慢滚动与地图交互，这里关掉并改用不透明背景。
    */
   .service-panel,
-  .icon-group {
+  .icon-btn {
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
   }
@@ -1203,7 +1206,7 @@ html[data-theme="night"] .maplibregl-ctrl-attrib-button {
     background: var(--panel-solid);
   }
 
-  .icon-group {
+  .icon-btn {
     background: var(--surface-solid);
   }
 }
@@ -1318,7 +1321,7 @@ html[data-theme="night"] .maplibregl-ctrl-attrib-button {
  */
 body,
 .service-panel,
-.icon-group,
+.icon-btn,
 .switch-group,
 .map-locate-btn,
 .map-locate-error,

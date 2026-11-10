@@ -13,14 +13,12 @@
  * - 点击 ⓘ 展开版权全文
  * - 再次点击 ⓘ（或点展开后的 ×）收起
  *
- * 组件通过 portal 挂到 MapLibre 的 `.maplibregl-ctrl-bottom-left` 容器里，
- * 这样它会自动排在比例尺下方，不需要另写定位偏移。
+ * 位置：与比例尺一起挂在 .map-bottom-left 容器里（见 map-bottom-left.tsx），
+ * 比例尺在上、ⓘ 在下。
  */
 
-import { useEffect, useState } from "react";
-import { createPortal } from "react-dom";
+import { useState } from "react";
 import { Info, X } from "lucide-react";
-import { useMap } from "./map-context";
 import type { BasemapKind } from "@/lib/map/basemaps";
 
 /** 各底图的版权声明 */
@@ -35,24 +33,9 @@ const ATTRIBUTIONS: Record<BasemapKind, string> = {
 const ELEVATION_ATTRIBUTION = "高程数据：Terrarium（AWS Open Data）";
 
 export function CopyrightToggle({ basemap }: { basemap: BasemapKind }) {
-  const { map, ready } = useMap();
-  const [host, setHost] = useState<HTMLElement | null>(null);
   const [open, setOpen] = useState(false);
 
-  /**
-   * 找到 MapLibre 的左下角控件容器
-   *
-   * 比例尺控件也在这个容器里，两者共用同一套定位与间距规则。
-   */
-  useEffect(() => {
-    if (!map || !ready) return;
-    const container = map
-      .getContainer()
-      .querySelector<HTMLElement>(".maplibregl-ctrl-bottom-left");
-    if (container) setHost(container);
-  }, [map, ready]);
-
-  const node = (
+  return (
     <div className={open ? "map-copyright is-open" : "map-copyright"}>
       {open && (
         <div className="map-copyright-body">
@@ -85,7 +68,4 @@ export function CopyrightToggle({ basemap }: { basemap: BasemapKind }) {
       </button>
     </div>
   );
-
-  if (!host) return null;
-  return createPortal(node, host);
 }

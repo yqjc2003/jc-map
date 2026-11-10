@@ -16,7 +16,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { Map, Popup, ScaleControl, setWorkerUrl } from "maplibre-gl";
+import { Map, Popup, setWorkerUrl } from "maplibre-gl";
 import { MapContext, type MapContextValue, type PickingTarget } from "./map-context";
 import {
   buildStyle,
@@ -181,13 +181,11 @@ export default function MapView({
         });
         mapRef.current = map;
 
-        // 比例尺：显示当前视野下屏幕上一段距离对应的实际米数 / 公里数。
-        // 同样放左下角，bottom-left 容器是 column-reverse，
-        // 后添加的比例尺正好落在版权（ⓘ）的上方。
-        map.addControl(
-          new ScaleControl({ maxWidth: 110, unit: "metric" }),
-          "bottom-left"
-        );
+        // 比例尺没有用 MapLibre 内置的 ScaleControl：
+        // v6 的 ScaleControl 不生成独立的刻度线元素，刻度线靠控件自身的 border 画，
+        // 想做成「刻度 + 数值」的样式就得连边框一起接管。
+        // 改用自绘的 ScaleBar 组件（见 components/map/scale-bar.tsx），
+        // 由左下角的 MapBottomLeft 容器统一摆放。
 
       // 3. 样式加载完成后再开放交互
       map.once("load", () => {

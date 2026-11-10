@@ -209,25 +209,90 @@ html[data-theme="night"] .maplibregl-ctrl-attrib-button {
   background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 20 20' fill='none' stroke='%23e2e8f0' stroke-width='1.3'%3E%3Ccircle cx='10' cy='10' r='6'/%3E%3Ccircle cx='10' cy='6.8' r='0.9' fill='%23e2e8f0' stroke='none'/%3E%3Cpath d='M10 9.4V13.4' stroke-linecap='round'/%3E%3C/svg%3E");
 }
 
-/* 版权信息开关（左下角 ⓘ，自定义实现）
+/* ===== 左下角控件组 =====
+ *
+ * 比例尺在上、版权 ⓘ 在下，竖排一组。
+ *
+ * 位置与右下角那一列（.map-bottom-right）对称，方便一眼定位。
+ */
+.map-bottom-left {
+  position: absolute;
+  left: 12px;
+  bottom: 16px;
+  z-index: 35;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  /*
+   * MapLibre 的控件容器是 pointer-events: none，
+   * 自绘控件必须自己把事件接回来，否则点击会穿透到地图。
+   */
+  pointer-events: none;
+}
+
+/* ===== 比例尺 =====
+ *
+ * 刻意**不用任何背景色**：比例尺是压在瓦片上的浮层，
+ * 一块不透明底会把卫星影像 / 矢量地图切成一块「补丁」，
+ * 看起来像地图坏了一块。
+ *
+ * 结构是「数值在上、刻度尺在下」：
+ * 刻度尺是一根横线 + 两端竖线 + 中间竖线，长度随缩放变化，
+ * 但代表的距离始终是 1/2/5 × 10ⁿ 这种好读的整数。
+ *
+ * 底图深浅不可控（卫星影像很深、矢量底图很浅），
+ * 而 UI 的昼夜主题跟底图对不上，所以刻度线和数值固定用白色 + 暗色描边，
+ * 这样压在任何底图上都能看清。
+ */
+.map-scale {
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.map-scale-label {
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-shadow:
+    0 0 3px rgba(0, 0, 0, 0.9),
+    0 1px 2px rgba(0, 0, 0, 0.75);
+}
+
+.map-scale-ruler {
+  display: block;
+  overflow: visible;
+}
+
+/* 刻度线：白色 + 暗色光晕，保证深色卫星影像上也看得清 */
+.map-scale-ruler line {
+  stroke: #ffffff;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.9));
+}
+
+/* ===== 版权信息开关（左下角 ⓘ，自定义实现） =====
  *
  * 默认只显示一枚 ⓘ 圆钮，点开才显示完整版权声明；
  * 再点一次（或点展开后的 ×）收起。
  *
- * 组件通过 portal 挂在 .maplibregl-ctrl-bottom-left 里，
- * 因此定位与间距沿用 MapLibre 的控件规则（排在比例尺下方）。
+ * 圆角与项目其它地图按钮（.icon-btn / .map-locate-btn）保持一致，
+ * 都用 var(--radius) 圆角矩形 —— 之前这里是 50% 的正圆，
+ * 展开后和版权面板（圆角矩形）放在一起会显得边框形状不统一。
  */
 .map-copyright {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 4px;
-  margin: 10px;
   /*
-   * MapLibre 的控件容器是 pointer-events: none，
-   * 只有带 .maplibregl-ctrl 类的元素才会重新接收事件。
-   * 这里是自绘控件（没有那个类），必须自己把事件接回来，
-   * 否则点击会直接穿透到地图，ⓘ 永远点不动。
+   * 父容器 .map-bottom-left 是 pointer-events: none，
+   * 这里把事件接回来，否则点击会直接穿透到地图，ⓘ 永远点不动。
    */
   pointer-events: auto;
 }
@@ -241,7 +306,7 @@ html[data-theme="night"] .maplibregl-ctrl-attrib-button {
   padding: 0;
   background: var(--attrib-bg);
   border: 1px solid var(--border);
-  border-radius: 50%;
+  border-radius: var(--radius);
   color: var(--text-muted);
   cursor: pointer;
   backdrop-filter: blur(6px);
@@ -262,7 +327,7 @@ html[data-theme="night"] .maplibregl-ctrl-attrib-button {
   padding: 0.375rem 0.5rem;
   background: var(--attrib-bg);
   border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius);
   color: var(--text-muted);
   font-size: 11px;
   line-height: 1.5;
@@ -293,20 +358,6 @@ html[data-theme="night"] .maplibregl-ctrl-attrib-button {
 .map-copyright-close:hover {
   color: var(--text);
   background: var(--bg-surface-hover);
-}
-
-/* 比例尺（落在版权 ⓘ 的上方） */
-.maplibregl-ctrl-scale {
-  background: var(--attrib-bg);
-  color: var(--text-muted);
-  border-color: var(--border-strong);
-  font-size: 11px;
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
-}
-
-.maplibregl-ctrl-scale-line {
-  border-color: var(--text-muted);
 }
 
 /* ===== 加载 / 错误状态 ===== */
@@ -1330,6 +1381,20 @@ html[data-theme="night"] .maplibregl-ctrl-attrib-button {
     right: calc(8px + env(safe-area-inset-right, 0px));
     bottom: calc(42px + env(safe-area-inset-bottom, 0px));
     /* 高于抽屉，保证面板打开时这五个按钮依然可点 */
+    z-index: 40;
+  }
+
+  /*
+   * 左下角：比例尺 + 版权 ⓘ
+   *
+   * 移动端底部是抽屉，会盖住这一块，所以整组上浮到抽屉下边缘之上，
+   * 和右下角那一列的处理方式一致（靠 z-index 浮在抽屉之上）。
+   *
+   * 竖排关系保持不变 —— 比例尺始终在 ⓘ 的正上方。
+   */
+  .map-bottom-left {
+    bottom: calc(42px + env(safe-area-inset-bottom, 0px));
+    /* 高于抽屉，保证面板打开时比例尺和 ⓘ 依然可见可点 */
     z-index: 40;
   }
 

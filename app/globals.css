@@ -186,14 +186,18 @@ a {
 }
 
 /**
- * 地图画布：固定定位，铺满整个布局视口
+ * 地图画布：固定定位，铺满整个 web view
  *
  * 为什么不用流式布局：iOS Safari 26 的底部工具栏是**浮在页面之上**的，
  * 页面用 100dvh 只能铺到工具栏上沿，下方会露出 html/body 的背景色 ——
  * 在 iPhone 上就是地图底下那条突兀的白边。
  *
- * 改成 fixed + 100% 之后，画布按布局视口（= 整个 web view）铺满，
- * 地图像素一直延伸到 Safari 工具栏底下，白边随之消失。
+ * 高度为什么是 100lvh 而不是 100%：
+ * iOS Safari 里 fixed 元素的包含块是**可见区**（不是布局视口），
+ * 所以 height: 100% 同样只到工具栏上沿，白边依旧在。
+ * 100lvh 是「大视口高度」= 浏览器 UI 收起时的视口高度 = 整个 web view，
+ * 画布一路铺到屏幕底部，工具栏上方就没有空隙了。
+ * 桌面端 lvh 与 100% 相等，观感不变。
  *
  * 祖先链上没有 transform / filter / contain，
  * 固定定位的包含块就是视口，.page-main 的 overflow: hidden 裁不到它。
@@ -207,6 +211,7 @@ a {
   left: 0;
   width: 100%;
   height: 100%;
+  height: 100lvh;
 }
 
 .map-canvas canvas {
@@ -229,6 +234,54 @@ a {
   height: 100dvh;
   pointer-events: none;
   visibility: hidden;
+}
+
+/* ===== 视口诊断面板（临时，排查 iOS Safari 白边用） =====
+ *
+ * 只在 URL 带 ?debug=viewport 时出现，排查完连同 viewport-debug.tsx 一起删。
+ */
+.viewport-debug-probes,
+.viewport-debug-safe {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 0;
+  pointer-events: none;
+  visibility: hidden;
+}
+
+.viewport-debug-safe {
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)
+    env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+}
+
+.viewport-debug {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 9999;
+  max-width: 100vw;
+  padding: 8px 10px;
+  background: rgba(0, 0, 0, 0.82);
+  color: #e2e8f0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  line-height: 1.5;
+  pointer-events: none;
+}
+
+.viewport-debug div {
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+}
+
+.viewport-debug span {
+  color: #94a3b8;
+}
+
+.viewport-debug b {
+  font-weight: 600;
 }
 
 /* MapLibre 控件微调 */

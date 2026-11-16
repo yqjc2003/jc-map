@@ -47,6 +47,8 @@ export function CopyrightToggle({ basemap }: { basemap: BasemapKind }) {
             {ATTRIBUTIONS[basemap]}
             <br />
             {ELEVATION_ATTRIBUTION}
+            <br />
+            构建版本：{process.env.NEXT_PUBLIC_BUILD_COMMIT || "未知"}
           </span>
           <button
             type="button"

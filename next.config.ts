@@ -1,4 +1,20 @@
 import type { NextConfig } from "next";
+import { execFileSync } from "node:child_process";
+
+function buildCommit(): string {
+  const vercelCommit = process.env.VERCEL_GIT_COMMIT_SHA;
+  if (vercelCommit) return vercelCommit.slice(0, 7);
+
+  try {
+    const commit = execFileSync("git", ["rev-parse", "--short=7", "HEAD"], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+    return `${commit}（本地构建）`;
+  } catch {
+    return "未知";
+  }
+}
 
 /**
  * Next.js 配置
@@ -11,6 +27,7 @@ import type { NextConfig } from "next";
  */
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  env: { NEXT_PUBLIC_BUILD_COMMIT: buildCommit() },
 };
 
 export default nextConfig;

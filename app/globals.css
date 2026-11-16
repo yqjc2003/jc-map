@@ -260,6 +260,17 @@ a {
   outline: none;
 }
 
+/* Safari 浏览器栏使用底图背景色，网页顶部用渐变衔接地图。 */
+html[data-ios-browser="true"] .map-container::after {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto;
+  height: 56px;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(to bottom, var(--bg-base), transparent);
+}
+
 /**
  * 可见区高度探针
  *

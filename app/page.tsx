@@ -53,6 +53,15 @@ export default function HomePage() {
   const [terrain, setTerrain] = useState(true);
   const [activePanel, setActivePanel] = useState<PanelKind | null>(null);
 
+  useEffect(() => {
+    const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
+    const standalone = (navigator as Navigator & { standalone?: boolean }).standalone === true
+      || matchMedia("(display-mode: standalone)").matches
+      || matchMedia("(display-mode: fullscreen)").matches;
+    if (ios && !standalone) document.documentElement.dataset.iosBrowser = "true";
+    return () => { delete document.documentElement.dataset.iosBrowser; };
+  }, []);
+
   /**
    * 底图色板：<html data-basemap> 决定页面根背景色
    *

@@ -468,6 +468,13 @@ html[data-theme="night"] .maplibregl-ctrl-attrib-button {
   flex: 1;
 }
 
+.viewport-safe-area-probe {
+  position: absolute;
+  visibility: hidden;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  pointer-events: none;
+}
+
 .map-copyright-close {
   flex: none;
   display: inline-flex;

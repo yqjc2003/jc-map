@@ -21,7 +21,7 @@
  * 比例尺会被顶得往上跑。
  */
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Info, X } from "lucide-react";
 import type { BasemapKind } from "@/lib/map/basemaps";
 
@@ -38,6 +38,35 @@ const ELEVATION_ATTRIBUTION = "高程数据：Terrarium（AWS Open Data）";
 
 export function CopyrightToggle({ basemap }: { basemap: BasemapKind }) {
   const [open, setOpen] = useState(false);
+  const [diagnostics, setDiagnostics] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (!open) return;
+    const measure = () => {
+      const map = document.querySelector<HTMLElement>(".map-canvas");
+      const canvas = map?.querySelector("canvas");
+      const safeArea = document.querySelector<HTMLElement>(".viewport-safe-area-probe");
+      const rect = map?.getBoundingClientRect();
+      const canvasRect = canvas?.getBoundingClientRect();
+      const visual = window.visualViewport;
+      const round = (value: number | undefined) => value == null ? "?" : Math.round(value * 10) / 10;
+      const safe = safeArea ? getComputedStyle(safeArea).paddingBottom : "?";
+      setDiagnostics([
+        `屏幕 ${screen.width}×${screen.height}；窗口 ${innerWidth}×${innerHeight}`,
+        `可视区 ${round(visual?.width)}×${round(visual?.height)}，顶部 ${round(visual?.offsetTop)}`,
+        `地图顶/底 ${round(rect?.top)}/${round(rect?.bottom)}，高度 ${round(rect?.height)}`,
+        `画布顶/底 ${round(canvasRect?.top)}/${round(canvasRect?.bottom)}；底部安全区 ${safe}`,
+        `模式 ${matchMedia("(display-mode: standalone)").matches ? "主屏幕" : "浏览器"}；像素比 ${devicePixelRatio}`,
+      ]);
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    window.visualViewport?.addEventListener("resize", measure);
+    return () => {
+      window.removeEventListener("resize", measure);
+      window.visualViewport?.removeEventListener("resize", measure);
+    };
+  }, [open]);
 
   return (
     <div className={open ? "map-copyright is-open" : "map-copyright"}>
@@ -49,6 +78,11 @@ export function CopyrightToggle({ basemap }: { basemap: BasemapKind }) {
             {ELEVATION_ATTRIBUTION}
             <br />
             构建版本：{process.env.NEXT_PUBLIC_BUILD_COMMIT || "未知"}
+            <details>
+              <summary>屏幕诊断</summary>
+              <span className="viewport-safe-area-probe" aria-hidden="true" />
+              {diagnostics.map((line) => <span key={line}>{line}<br /></span>)}
+            </details>
           </span>
           <button
             type="button"

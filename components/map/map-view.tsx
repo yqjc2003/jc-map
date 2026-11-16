@@ -76,30 +76,6 @@ export default function MapView({
     unregisterInteractiveLayer: () => {},
   });
 
-  // 独立运行时，部分 iOS 版本的视口高度可能小于设备屏幕高度。
-  // 只扩展地图画布；控件仍按可见视口和安全区定位。
-  useEffect(() => {
-    const canvas = containerRef.current;
-    if (!canvas) return;
-
-    const standalone = window.matchMedia("(display-mode: standalone)");
-    const syncHeight = () => {
-      canvas.style.removeProperty("--standalone-screen-height");
-      if (standalone.matches && window.screen.height > 0) {
-        canvas.style.setProperty("--standalone-screen-height", `${window.screen.height}px`);
-      }
-    };
-
-    syncHeight();
-    window.addEventListener("resize", syncHeight);
-    standalone.addEventListener("change", syncHeight);
-    return () => {
-      window.removeEventListener("resize", syncHeight);
-      standalone.removeEventListener("change", syncHeight);
-      canvas.style.removeProperty("--standalone-screen-height");
-    };
-  }, []);
-
   const setPicking = useCallback((target: PickingTarget | null) => {
     pickingRef.current = target;
     setPickingState(target);

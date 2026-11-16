@@ -1827,3 +1827,141 @@ body,
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ===== 轻量玻璃材质 =====
+ * 地图始终是内容层；控件采用较薄的材质，信息面板采用更稳重的材质。
+ */
+:root {
+  --glass-panel: rgba(25, 34, 49, 0.82);
+  --glass-control: rgba(31, 42, 58, 0.68);
+  --glass-inner: rgba(255, 255, 255, 0.055);
+  --glass-highlight: rgba(255, 255, 255, 0.15);
+  --glass-shadow: 0 12px 36px rgba(5, 15, 30, 0.22), 0 2px 8px rgba(5, 15, 30, 0.12);
+  --glass-control-shadow: 0 4px 16px rgba(5, 15, 30, 0.18);
+  --radius: 14px;
+  --radius-sm: 10px;
+  --icon-btn-bg: var(--glass-control);
+  --icon-btn-bg-solid: rgba(43, 56, 74, 0.96);
+  --bg-surface: rgba(255, 255, 255, 0.055);
+  --bg-surface-hover: rgba(255, 255, 255, 0.12);
+  --bg-overlay: var(--glass-panel);
+  --border: rgba(255, 255, 255, 0.12);
+  --border-strong: rgba(255, 255, 255, 0.25);
+  --text: #f1f5fa;
+  --text-muted: #c5d1df;
+  --text-dim: #aab9ca;
+  --accent: #78b7ff;
+  --accent-hover: #4c99ec;
+  --shadow: var(--glass-shadow);
+}
+
+html[data-theme="day"] {
+  --glass-panel: rgba(245, 249, 253, 0.82);
+  --glass-control: rgba(246, 250, 254, 0.72);
+  --glass-inner: rgba(255, 255, 255, 0.48);
+  --glass-highlight: rgba(255, 255, 255, 0.82);
+  --glass-shadow: 0 12px 36px rgba(39, 64, 90, 0.16), 0 2px 8px rgba(39, 64, 90, 0.08);
+  --glass-control-shadow: 0 4px 16px rgba(39, 64, 90, 0.14);
+  --icon-btn-bg-solid: rgba(250, 253, 255, 0.97);
+  --bg-surface: rgba(255, 255, 255, 0.48);
+  --bg-surface-hover: rgba(255, 255, 255, 0.75);
+  --border: rgba(61, 85, 111, 0.14);
+  --border-strong: rgba(61, 85, 111, 0.25);
+  --text: #1c2d40;
+  --text-muted: #43586d;
+  --text-dim: #586d80;
+  --accent: #176dcc;
+  --accent-hover: #125eaf;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+
+.map-toolbar { top: 16px; right: 16px; gap: 8px; }
+.map-bottom-right { right: 16px; bottom: 18px; }
+.map-bottom-left { left: 16px; bottom: 18px; }
+
+.map-toolbar .icon-btn,
+.map-panel-tools .icon-btn,
+.map-locate-btn,
+.map-copyright-button {
+  background: var(--glass-control);
+  border: 1px solid var(--glass-highlight);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), var(--glass-control-shadow);
+  -webkit-backdrop-filter: blur(18px) saturate(145%);
+  backdrop-filter: blur(18px) saturate(145%);
+}
+
+.map-toolbar .icon-btn,
+.map-panel-tools .icon-btn,
+.map-locate-btn { width: 38px; height: 38px; }
+.map-copyright-button { width: 30px; height: 30px; }
+.map-toolbar .icon-btn.active { background: var(--glass-control); }
+.map-panel-tools .icon-btn.active {
+  background: #176dcc;
+  border-color: rgba(255, 255, 255, 0.42);
+  color: #fff;
+}
+
+.service-panel {
+  top: 16px;
+  left: 16px;
+  width: 344px;
+  max-height: calc(100% - 32px);
+  background: var(--glass-panel);
+  border: 1px solid var(--glass-highlight);
+  border-radius: 22px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), var(--glass-shadow);
+  -webkit-backdrop-filter: blur(28px) saturate(150%);
+  backdrop-filter: blur(28px) saturate(150%);
+}
+.service-panel-header { padding: 1rem 1.125rem; }
+.service-panel-header h3 { font-size: 1rem; letter-spacing: 0.01em; }
+.service-section { padding: 1rem 1.125rem; gap: 0.75rem; }
+.service-tabs { margin: 10px 12px 0; padding: 4px; border: 0; border-radius: 12px; background: var(--glass-inner); }
+.service-tab { border-radius: 9px; }
+.service-tab.active { background: var(--bg-surface-hover); color: var(--text); box-shadow: 0 1px 4px rgba(20, 35, 50, 0.12); }
+.service-input { background: var(--glass-inner); padding: 0.6rem 0.75rem; }
+.service-input:focus { box-shadow: 0 0 0 3px rgba(42, 132, 224, 0.2); }
+.service-btn { padding: 0.6rem 0.8rem; background: var(--glass-inner); }
+.service-btn.primary, .service-btn.active { background: #176dcc; border-color: #176dcc; }
+.service-list-item, .weather-card, .service-summary, .typhoon-summary, .nfz-summary {
+  background: var(--glass-inner);
+  border-radius: 12px;
+}
+.service-list-item { padding: 0.65rem 0.75rem; }
+.weather-card { padding: 0.8rem; }
+.panel-header-actions .icon-btn { box-shadow: none; background: transparent; border-color: transparent; }
+.map-copyright-body, .map-locate-error, .map-error {
+  background: var(--glass-panel);
+  border-color: var(--glass-highlight);
+  box-shadow: var(--glass-control-shadow);
+  -webkit-backdrop-filter: blur(18px) saturate(145%);
+  backdrop-filter: blur(18px) saturate(145%);
+}
+
+button:focus-visible, a:focus-visible, input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+@media (max-width: 768px) {
+  .map-toolbar { top: calc(8px + env(safe-area-inset-top, 0px)); right: calc(8px + env(safe-area-inset-right, 0px)); }
+  .map-bottom-right { right: calc(8px + env(safe-area-inset-right, 0px)); bottom: calc(42px + env(safe-area-inset-bottom, 0px)); }
+  .map-bottom-left { left: calc(12px + env(safe-area-inset-left, 0px)); bottom: calc(42px + env(safe-area-inset-bottom, 0px)); }
+  .service-panel {
+    top: auto;
+    left: calc(8px + env(safe-area-inset-left, 0px));
+    width: auto;
+    max-height: min(calc(100% - var(--toolbar-h) - var(--attrib-gap) - env(safe-area-inset-bottom, 0px)), 620px);
+    border-radius: 22px;
+  }
+  .service-panel-header { padding: 0.625rem 1rem 0.875rem; }
+  .service-section { padding: 0.875rem 1rem; }
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .service-panel, .map-copyright-body, .map-locate-error, .map-error { background: var(--panel-solid); }
+  .map-toolbar .icon-btn, .map-panel-tools .icon-btn:not(.active), .map-locate-btn, .map-copyright-button { background: var(--surface-solid); }
+}

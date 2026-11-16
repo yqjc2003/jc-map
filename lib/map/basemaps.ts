@@ -99,6 +99,14 @@ export const BASEMAP_BACKGROUND: Record<BasemapKind, string> = {
   hillshade: "#e6ece9",
 };
 
+/** Safari 浏览器界面及页面背景使用的底图近似色。 */
+export const BASEMAP_BROWSER_COLOR: Record<BasemapKind, string> = {
+  imagery: "#68755e",
+  esri: "#68755e",
+  vector: "#e8eef7",
+  hillshade: "#e6ece9",
+};
+
 /**
  * 把请求的底图解析成实际能用的底图
  *

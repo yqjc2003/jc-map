@@ -11,8 +11,8 @@
  * 面板上会给出提示。
  */
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Loader2, LocateFixed, RefreshCw, Scan } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Loader2, LocateFixed, RefreshCw, Scan, Trash2 } from "lucide-react";
 import { Popup, type MapLayerMouseEvent } from "maplibre-gl";
 import { useMap } from "./map-context";
 import { PanelFrame } from "./panel-frame";
@@ -30,7 +30,6 @@ import {
   ensureNfzLayers,
   setNfzData,
   setNfzSearchBox,
-  setNfzVisible,
 } from "@/lib/map/nfz-layers";
 
 /** 转义 HTML，避免把服务端返回的文本直接注入 DOM */
@@ -67,6 +66,10 @@ export function NfzPanel({ open, onClose }: NfzPanelProps) {
   const { map, ready, registerInteractiveLayer, unregisterInteractiveLayer } =
     useMap();
 
+  const popupRef = useRef<Popup | null>(null);
+  const initialized = useRef(false);
+  const queryVersion = useRef(0);
+  const [hasResult, setHasResult] = useState(false);
   const [areas, setAreas] = useState<NfzArea[]>([]);
   const [loading, setLoading] = useState(false);
   const [locating, setLocating] = useState(false);
@@ -84,22 +87,27 @@ export function NfzPanel({ open, onClose }: NfzPanelProps) {
     }) => {
       if (!map) return;
 
+      const version = ++queryVersion.current;
       setLoading(true);
       setError(null);
 
       try {
         const result = await fetchNfzAreas(params);
+        if (version !== queryVersion.current) return;
+        setHasResult(true);
         setAreas(result.areas);
         setTruncated(result.truncated);
         setNfzData(map, result.areas);
         setNfzSearchBox(map, result.bounds);
       } catch (err) {
+        if (version !== queryVersion.current) return;
+        setHasResult(false);
         setAreas([]);
         setTruncated(false);
         clearNfzData(map);
         setError(err instanceof Error ? err.message : String(err));
       } finally {
-        setLoading(false);
+        if (version === queryVersion.current) setLoading(false);
       }
     },
     [map]
@@ -141,40 +149,44 @@ export function NfzPanel({ open, onClose }: NfzPanelProps) {
     }
   }, [map, runQuery]);
 
-  /* ---------------- 开关：打开时检索，关闭时清理 ---------------- */
-
+  /* 首次打开时查询；收起面板保留地图结果 */
   useEffect(() => {
     if (!map || !ready) return;
-
-    if (!open) {
-      setNfzVisible(map, false);
-      clearNfzData(map);
-      return;
-    }
-
     ensureNfzLayers(map);
-    setNfzVisible(map, true);
-    void queryViewport();
+    if (open && !initialized.current) {
+      initialized.current = true;
+      void queryViewport();
+    }
   }, [map, ready, open, queryViewport]);
+
+  const clearResults = () => {
+    popupRef.current?.remove();
+    popupRef.current = null;
+    queryVersion.current += 1;
+    setLoading(false);
+    setHasResult(false);
+    setAreas([]);
+    setTruncated(false);
+    setError(null);
+    if (map) clearNfzData(map);
+  };
 
   /* ---------------- 注册业务图层（点击时不再弹地址气泡） ---------------- */
 
   useEffect(() => {
     const layers = [NFZ_LAYER_IDS.fill, NFZ_LAYER_IDS.outline];
 
-    if (open) {
-      layers.forEach(registerInteractiveLayer);
-    }
+    if (map && ready) layers.forEach(registerInteractiveLayer);
 
     return () => {
       layers.forEach(unregisterInteractiveLayer);
     };
-  }, [open, registerInteractiveLayer, unregisterInteractiveLayer]);
+  }, [map, ready, registerInteractiveLayer, unregisterInteractiveLayer]);
 
   /* ---------------- 点击地图上的限飞区看详情 ---------------- */
 
   useEffect(() => {
-    if (!map || !ready || !open) return;
+    if (!map || !ready) return;
 
     const handleClick = (event: MapLayerMouseEvent) => {
       const feature = event.features?.[0];
@@ -211,7 +223,8 @@ export function NfzPanel({ open, onClose }: NfzPanelProps) {
       const effective = nfzEffectiveText(area);
       const url = area.url;
 
-      new Popup({ closeButton: true, maxWidth: "280px" })
+      popupRef.current?.remove();
+      popupRef.current = new Popup({ closeButton: true, maxWidth: "280px" })
         .setLngLat([event.lngLat.lng, event.lngLat.lat])
         .setHTML(
           `<div class="map-popup"><strong>${escapeHtml(area.name)}</strong>` +
@@ -236,7 +249,7 @@ export function NfzPanel({ open, onClose }: NfzPanelProps) {
     return () => {
       map.off("click", NFZ_LAYER_IDS.fill, handleClick);
     };
-  }, [map, ready, open]);
+  }, [map, ready]);
 
   /* ---------------- 排序：禁飞区在前 ---------------- */
 
@@ -268,6 +281,10 @@ export function NfzPanel({ open, onClose }: NfzPanelProps) {
       title="限飞区查询"
       onClose={onClose}
       actions={
+        <>
+        <button type="button" className="icon-btn" onClick={clearResults} disabled={!hasResult && !loading} title="清除限飞区" aria-label="清除限飞区">
+          <Trash2 size={15} strokeWidth={1.75} />
+        </button>
         <button
           type="button"
           className="icon-btn"
@@ -282,6 +299,7 @@ export function NfzPanel({ open, onClose }: NfzPanelProps) {
             <RefreshCw size={15} strokeWidth={1.75} />
           )}
         </button>
+        </>
       }
     >
       {error && <div className="service-error">{error}</div>}
@@ -320,7 +338,7 @@ export function NfzPanel({ open, onClose }: NfzPanelProps) {
           )}
 
           {!loading && areas.length === 0 && !error && (
-            <p className="service-hint">当前范围内没有限飞区记录。</p>
+            <p className="service-hint">{hasResult ? "当前范围内没有限飞区记录。" : "点击查询当前视野，查看限飞区。"}</p>
           )}
 
           {areas.length > 0 && (

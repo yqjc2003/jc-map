@@ -25,6 +25,7 @@ import { MapBottomLeft } from "@/components/map/map-bottom-left";
 import { PanelTools, type PanelKind } from "@/components/map/panel-tools";
 import {
   DEFAULT_BASEMAP,
+  BASEMAP_BROWSER_COLOR,
   resolveBasemapKind,
   type BasemapKind,
 } from "@/lib/map/basemaps";
@@ -61,6 +62,8 @@ export default function HomePage() {
    */
   useEffect(() => {
     document.documentElement.dataset.basemap = basemap;
+    document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')
+      .forEach((meta) => meta.setAttribute("content", BASEMAP_BROWSER_COLOR[basemap]));
   }, [basemap]);
 
   // 支持用 URL 参数直接进入指定视图，方便分享：

@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "maplibre-gl/dist/maplibre-gl.css";
 import "./globals.css";
 import { ThemeProvider } from "@/components/theme-provider";
-import { DEFAULT_BASEMAP, hasTiandituKey } from "@/lib/map/basemaps";
+import { BASEMAP_BROWSER_COLOR, DEFAULT_BASEMAP, hasTiandituKey } from "@/lib/map/basemaps";
 
 export const metadata: Metadata = {
   title: "我的地图",
@@ -34,16 +34,14 @@ export const metadata: Metadata = {
  * viewportFit: "cover" 让页面延伸到刘海 / home 指示条区域，
  * 配合 CSS 里的 env(safe-area-inset-*) 让开安全区。
  *
- * themeColor 这里只给出夜间的默认值；实际颜色由 ThemeProvider 在运行时
- * 按系统时间切换（见 components/theme-provider.tsx），
- * 这样 iOS Safari 的地址栏 / 状态栏不会跟实际主题对不上。
+ * themeColor 跟随底图，尽量与 Safari 浏览器界面相协调。
  */
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   maximumScale: 5,
   viewportFit: "cover",
-  themeColor: "#0a0e17",
+  themeColor: BASEMAP_BROWSER_COLOR[DEFAULT_BASEMAP],
 };
 
 /**
@@ -64,7 +62,7 @@ export const viewport: Viewport = {
  *
  * 规则必须与 lib/theme/day-night.ts 保持一致（06:00 ~ 18:00 为白天）。
  */
-const THEME_INIT_SCRIPT = `(function(){try{var h=new Date().getHours();var t=(h>=6&&h<18)?"day":"night";var e=document.documentElement;e.dataset.theme=t;var c=t==="day"?"#f8fafc":"#0a0e17";var m=document.querySelectorAll('meta[name="theme-color"]');for(var i=0;i<m.length;i++){m[i].setAttribute("content",c);}var b=new URLSearchParams(location.search).get("basemap");if(b!=="imagery"&&b!=="vector"&&b!=="hillshade"&&b!=="esri"){b="${DEFAULT_BASEMAP}";}else if(${hasTiandituKey ? "false" : "true"}&&b!=="esri"){b="esri";}e.dataset.basemap=b;}catch(_){}})();`;
+const THEME_INIT_SCRIPT = `(function(){try{var h=new Date().getHours();var t=(h>=6&&h<18)?"day":"night";var e=document.documentElement;e.dataset.theme=t;var b=new URLSearchParams(location.search).get("basemap");if(b!=="imagery"&&b!=="vector"&&b!=="hillshade"&&b!=="esri"){b="${DEFAULT_BASEMAP}";}else if(${hasTiandituKey ? "false" : "true"}&&b!=="esri"){b="esri";}e.dataset.basemap=b;var colors=${JSON.stringify(BASEMAP_BROWSER_COLOR)};var m=document.querySelectorAll('meta[name="theme-color"]');for(var i=0;i<m.length;i++){m[i].setAttribute("content",colors[b]);}}catch(_){}})();`;
 
 export default function RootLayout({
   children,

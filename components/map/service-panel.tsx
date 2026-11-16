@@ -10,7 +10,6 @@
  * - 驾车        /drive            路线规划并绘制
  * - 公交        /transit          线路规划并绘制
  * - 行政区划    /v2/administrative 查询轮廓并绘制
- * - 静态地图    /staticimage      生成当前视野的静态图
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -19,7 +18,6 @@ import {
   Bus,
   Car,
   Footprints,
-  ImageDown,
   MapPin,
   Route,
   Search,
@@ -42,7 +40,7 @@ import {
 } from "@/lib/map/layers";
 
 /** 面板页签 */
-type PanelTab = "search" | "route" | "admin" | "export";
+type PanelTab = "search" | "route" | "admin";
 
 /** 路线端点 */
 interface Endpoint {
@@ -184,9 +182,6 @@ export function ServicePanel({ open, onClose }: ServicePanelProps) {
   /* ---------------- 行政区划 ---------------- */
   const [adminKeyword, setAdminKeyword] = useState("");
   const [adminName, setAdminName] = useState<string | null>(null);
-
-  /* ---------------- 静态地图 ---------------- */
-  const [staticUrl, setStaticUrl] = useState<string | null>(null);
 
   /** 当前点选目标（与 context 同步） */
   const pickTargetRef = useRef<"origin" | "destination" | null>(null);
@@ -522,24 +517,6 @@ export function ServicePanel({ open, onClose }: ServicePanelProps) {
     }
   };
 
-  /* ---------------- 静态地图 ---------------- */
-
-  const handleExport = () => {
-    if (!map) return;
-    const center = map.getCenter();
-    const zoom = Math.round(Math.min(Math.max(map.getZoom(), 3), 18));
-
-    setStaticUrl(
-      tdt.staticImageUrl({
-        center: `${center.lng.toFixed(6)},${center.lat.toFixed(6)}`,
-        zoom,
-        width: 640,
-        height: 400,
-        layers: "img_c,cia_c",
-      })
-    );
-  };
-
   if (!open) return null;
 
   return (
@@ -556,7 +533,6 @@ export function ServicePanel({ open, onClose }: ServicePanelProps) {
             ["search", "搜索"],
             ["route", "路线"],
             ["admin", "行政"],
-            ["export", "导出"],
           ] as [PanelTab, string][]
         ).map(([key, label]) => (
           <button
@@ -811,28 +787,6 @@ export function ServicePanel({ open, onClose }: ServicePanelProps) {
           </section>
         )}
 
-        {/* ---------- 导出 ---------- */}
-        {tab === "export" && (
-          <section className="service-section">
-            <p className="service-hint">静态地图服务：按当前视野生成 PNG</p>
-            <button
-              type="button"
-              className="service-btn primary has-icon"
-              onClick={handleExport}
-            >
-              <ImageDown size={14} strokeWidth={1.75} aria-hidden />
-              生成静态图
-            </button>
-            {staticUrl && (
-              <div className="service-preview">
-                <img src={staticUrl} alt="天地图静态地图" />
-                <a href={staticUrl} target="_blank" rel="noreferrer">
-                  在新标签页打开原图
-                </a>
-              </div>
-            )}
-          </section>
-        )}
       </div>
     </PanelFrame>
   );

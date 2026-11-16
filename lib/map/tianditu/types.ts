@@ -313,28 +313,3 @@ export interface TransitResult {
   hasSubway?: 0 | 1;
   results?: { lineType?: number; lines?: TransitLine[] }[];
 }
-
-/* ============================================================
- *  静态地图  (/staticimage)
- * ============================================================ */
-
-export interface StaticImageParams {
-  /** 图片宽度 1-1024 */
-  width?: number;
-  /** 图片高度 1-1024 */
-  height?: number;
-  /** 中心点 "lng,lat" */
-  center?: string;
-  /** 地图级别 3-18 */
-  zoom?: number;
-  /** 标注点 "lng,lat|lng,lat" */
-  markers?: string;
-  /** 标注样式，与 markers 一一对应 */
-  markerStyles?: string;
-  /** 折线 "lng,lat;lng,lat|lng,lat;lng,lat" */
-  paths?: string;
-  /** 折线样式 "color,weight,opacity[,fillColor]" */
-  pathStyles?: string;
-  /** 叠加图层，如 "vec_c,cva_c" */
-  layers?: string;
-}

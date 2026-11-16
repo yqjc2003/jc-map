@@ -143,14 +143,14 @@ html[data-theme="day"] {
  * 地形晕渲是浅绿粉彩，取浅灰绿。
  *
  * 放在昼夜主题块之后：特异性相同，按源码顺序后者生效。
- * 取值与 lib/map/basemaps.ts 的 BASEMAP_BACKGROUND 保持一致。
+ * 取值与 lib/map/basemaps.ts 的 BASEMAP_BROWSER_COLOR 保持一致。
  */
 html[data-basemap="imagery"] {
-  --bg-base: #141a13;
+  --bg-base: #68755e;
 }
 
 html[data-basemap="esri"] {
-  --bg-base: #141a13;
+  --bg-base: #68755e;
 }
 
 html[data-basemap="vector"] {
@@ -800,6 +800,10 @@ html[data-theme="night"] .maplibregl-ctrl-attrib-button {
  * 桌面端隐藏；移动端显示成一个灰色小横条，
  * 往下拖动可以直接关闭抽屉（iOS 上最顺手的关闭手势）。
  */
+.btn-close.panel-expand {
+  display: none;
+}
+
 .service-panel-grab {
   display: none;
   flex: none;
@@ -888,6 +892,7 @@ html[data-theme="night"] .maplibregl-ctrl-attrib-button {
 
 .service-panel-body {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
   /* 列表滚到底不要带动地图 / 触发页面回弹 */
   overscroll-behavior: contain;
@@ -1120,24 +1125,6 @@ html[data-theme="night"] .maplibregl-ctrl-attrib-button {
   font-size: 0.625rem;
   line-height: 1rem;
   text-align: center;
-}
-
-.service-preview {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 0.75rem;
-}
-
-.service-preview img {
-  width: 100%;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border);
-  display: block;
-}
-
-.service-preview a {
-  color: var(--accent);
 }
 
 /* ===== 面板头部操作区 ===== */
@@ -1561,7 +1548,7 @@ html[data-theme="night"] .maplibregl-ctrl-attrib-button {
     top: auto;
     bottom: calc(var(--attrib-gap) + env(safe-area-inset-bottom, 0px));
     left: calc(8px + env(safe-area-inset-left, 0px));
-    right: calc(8px + env(safe-area-inset-right, 0px));
+    right: calc(56px + env(safe-area-inset-right, 0px));
     width: auto;
     /*
      * 顶部永远停在工具栏下沿：面板底边在 attrib-gap 处，
@@ -1572,7 +1559,7 @@ html[data-theme="night"] .maplibregl-ctrl-attrib-button {
       620px
     );
     border-radius: 14px;
-    /* 给浮在抽屉右下的定位按钮留位置 */
+    /* 底部为比例尺和版权控件留出空间 */
     padding-bottom: 56px;
     transition: max-height 0.25s ease;
   }
@@ -1954,9 +1941,14 @@ button:focus-visible, a:focus-visible, input:focus-visible {
     top: auto;
     left: calc(8px + env(safe-area-inset-left, 0px));
     width: auto;
-    max-height: min(calc(100% - var(--toolbar-h) - var(--attrib-gap) - env(safe-area-inset-bottom, 0px)), 620px);
+    max-height: min(42dvh, calc(100% - var(--toolbar-h) - var(--attrib-gap) - env(safe-area-inset-bottom, 0px)));
     border-radius: 22px;
   }
+  .service-panel.is-expanded {
+    max-height: min(72dvh, calc(100% - var(--toolbar-h) - var(--attrib-gap) - env(safe-area-inset-bottom, 0px)));
+  }
+  .service-panel.is-picking { max-height: 34dvh; }
+  .btn-close.panel-expand { display: flex; }
   .service-panel-header { padding: 0.625rem 1rem 0.875rem; }
   .service-section { padding: 0.875rem 1rem; }
 }

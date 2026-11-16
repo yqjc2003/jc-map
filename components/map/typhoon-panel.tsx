@@ -8,8 +8,8 @@
  * - 选中一个台风后在地图上绘制其路径，点击地图上的观测点查看详情
  */
 
-import { useCallback, useEffect, useState } from "react";
-import { Loader2, RefreshCw } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Loader2, RefreshCw, Trash2 } from "lucide-react";
 import { Popup, type MapLayerMouseEvent } from "maplibre-gl";
 import { useMap } from "./map-context";
 import { PanelFrame } from "./panel-frame";
@@ -21,7 +21,6 @@ import {
   ensureTyphoonLayers,
   peakLevel,
   setTyphoonData,
-  setTyphoonVisible,
 } from "@/lib/map/typhoon-layers";
 
 /** 转义 HTML，避免把服务端返回的文本直接注入 DOM */
@@ -43,7 +42,7 @@ function formatTime(iso: string): string {
 }
 
 interface TyphoonPanelProps {
-  /** 是否开启（关闭时不请求接口、不绘制路径） */
+  /** 是否显示面板 */
   open: boolean;
   /** 关闭回调 */
   onClose: () => void;
@@ -53,6 +52,9 @@ export function TyphoonPanel({ open, onClose }: TyphoonPanelProps) {
   const { map, ready, registerInteractiveLayer, unregisterInteractiveLayer } =
     useMap();
 
+  const popupRef = useRef<Popup | null>(null);
+  const initialized = useRef(false);
+  const requestVersion = useRef(0);
   const [records, setRecords] = useState<TyphoonRecord[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -61,13 +63,15 @@ export function TyphoonPanel({ open, onClose }: TyphoonPanelProps) {
   /** 当前选中的台风 */
   const selected = records.find((r) => r.id === selectedId) ?? null;
 
-  /* ---------------- 开关：打开时拉数据，关闭时清理 ---------------- */
+  /* ---------------- 首次打开时加载数据 ---------------- */
 
   const load = useCallback(async () => {
+    const version = ++requestVersion.current;
     setLoading(true);
     setError(null);
     try {
       const list = await fetchTyphoons();
+      if (version !== requestVersion.current) return;
       if (list.length === 0) {
         setRecords([]);
         setError("未获取到台风数据（中国气象局台风网可能暂时不可用）");
@@ -81,51 +85,55 @@ export function TyphoonPanel({ open, onClose }: TyphoonPanelProps) {
       const target = active ?? list[0];
       setSelectedId(target.id);
     } catch (err) {
+      if (version !== requestVersion.current) return;
       setError(err instanceof Error ? err.message : String(err));
     } finally {
-      setLoading(false);
+      if (version === requestVersion.current) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     if (!map || !ready) return;
-
-    if (!open) {
-      setTyphoonVisible(map, false);
-      clearTyphoonData(map);
-      return;
-    }
-
     ensureTyphoonLayers(map);
-    setTyphoonVisible(map, true);
-    void load();
+    if (open && !initialized.current) {
+      initialized.current = true;
+      void load();
+    }
   }, [map, ready, open, load]);
+
+  const clearResults = () => {
+    popupRef.current?.remove();
+    popupRef.current = null;
+    requestVersion.current += 1;
+    setLoading(false);
+    setSelectedId(null);
+    setError(null);
+    if (map) clearTyphoonData(map);
+  };
 
   /* ---------------- 绘制选中的台风路径 ---------------- */
 
   useEffect(() => {
-    if (!map || !ready || !open) return;
+    if (!map || !ready) return;
     if (!selectedId) {
       clearTyphoonData(map);
       return;
     }
     const record = records.find((r) => r.id === selectedId);
     setTyphoonData(map, record ? [record] : []);
-  }, [map, ready, open, records, selectedId]);
+  }, [map, ready, records, selectedId]);
 
   /* ---------------- 注册业务图层（点击时不再弹地址气泡） ---------------- */
 
   useEffect(() => {
     const layers = [TYPHOON_LAYER_IDS.points, TYPHOON_LAYER_IDS.current];
 
-    if (open) {
-      layers.forEach(registerInteractiveLayer);
-    }
+    if (map && ready) layers.forEach(registerInteractiveLayer);
 
     return () => {
       layers.forEach(unregisterInteractiveLayer);
     };
-  }, [open, registerInteractiveLayer, unregisterInteractiveLayer]);
+  }, [map, ready, registerInteractiveLayer, unregisterInteractiveLayer]);
 
   /* ---------------- 点击观测点看详情 ---------------- */
 
@@ -142,7 +150,8 @@ export function TyphoonPanel({ open, onClose }: TyphoonPanelProps) {
       const pressure = Number(props.pressure);
       const windSpeed = Number(props.windSpeed);
 
-      new Popup({ closeButton: true, maxWidth: "260px" })
+      popupRef.current?.remove();
+      popupRef.current = new Popup({ closeButton: true, maxWidth: "260px" })
         .setLngLat([event.lngLat.lng, event.lngLat.lat])
         .setHTML(
           `<div class="map-popup"><strong>${escapeHtml(String(props.name ?? ""))}` +
@@ -166,7 +175,7 @@ export function TyphoonPanel({ open, onClose }: TyphoonPanelProps) {
       map.off("click", TYPHOON_LAYER_IDS.points, handleClick);
       map.off("click", TYPHOON_LAYER_IDS.current, handleClick);
     };
-  }, [map, ready, open]);
+  }, [map, ready]);
 
   /* ---------------- 选中台风（只切换路径，不动视角） ---------------- */
 
@@ -182,6 +191,10 @@ export function TyphoonPanel({ open, onClose }: TyphoonPanelProps) {
       title="台风路径"
       onClose={onClose}
       actions={
+        <>
+        <button type="button" className="icon-btn" onClick={clearResults} disabled={!selectedId && !loading} title="清除台风路径" aria-label="清除台风路径">
+          <Trash2 size={15} strokeWidth={1.75} />
+        </button>
         <button
           type="button"
           className="icon-btn"
@@ -196,6 +209,7 @@ export function TyphoonPanel({ open, onClose }: TyphoonPanelProps) {
             <RefreshCw size={15} strokeWidth={1.75} />
           )}
         </button>
+        </>
       }
     >
       {error && <div className="service-error">{error}</div>}

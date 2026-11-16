@@ -25,7 +25,6 @@ import type {
   ReverseGeoCodingResult,
   SearchPostStr,
   SearchResult,
-  StaticImageParams,
   TransitPostStr,
   TransitResult,
 } from "./types";
@@ -457,24 +456,6 @@ export async function planTransit(
     }
     throw err;
   }
-}
-
-/* ============================================================
- *  静态地图
- * ============================================================ */
-
-/**
- * 构造静态地图 URL
- *
- * 该接口直接返回 PNG 图片本体，可作为 <img src> 使用。
- */
-export function staticImageUrl(params: StaticImageParams = {}): string {
-  const url = new URL("/staticimage", TIANDITU_API_BASE);
-  url.searchParams.set("tk", TIANDITU_KEY);
-  for (const [key, value] of Object.entries(params)) {
-    if (value !== undefined) url.searchParams.set(key, String(value));
-  }
-  return url.toString();
 }
 
 /* ============================================================

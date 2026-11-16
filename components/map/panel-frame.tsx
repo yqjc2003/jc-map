@@ -12,8 +12,8 @@
  * - 标题栏右侧统一放操作按钮 + 关闭按钮
  */
 
-import { useCallback, useRef, type ReactNode } from "react";
-import { X } from "lucide-react";
+import { useCallback, useRef, useState, type ReactNode } from "react";
+import { ChevronDown, ChevronUp, X } from "lucide-react";
 
 /** 向下拖动超过这个距离（px）就关闭抽屉 */
 const DISMISS_THRESHOLD = 64;
@@ -41,6 +41,7 @@ export function PanelFrame({
   className,
   children,
 }: PanelFrameProps) {
+  const [expanded, setExpanded] = useState(false);
   const panelRef = useRef<HTMLElement>(null);
   const dragRef = useRef<{ startY: number; dy: number } | null>(null);
 
@@ -88,7 +89,7 @@ export function PanelFrame({
   return (
     <aside
       ref={panelRef}
-      className={className ? `service-panel ${className}` : "service-panel"}
+      className={["service-panel", expanded && "is-expanded", className].filter(Boolean).join(" ")}
       aria-label={label}
     >
       {/* 移动端底部抽屉的拖拽把手（桌面端隐藏） */}
@@ -105,6 +106,15 @@ export function PanelFrame({
         <h3>{title}</h3>
         <div className="panel-header-actions">
           {actions}
+          <button
+            type="button"
+            className="btn-close panel-expand"
+            onClick={() => setExpanded((value) => !value)}
+            aria-label={expanded ? "缩小面板" : "展开面板"}
+            aria-expanded={expanded}
+          >
+            {expanded ? <ChevronDown size={18} /> : <ChevronUp size={18} />}
+          </button>
           <button
             type="button"
             className="btn-close"

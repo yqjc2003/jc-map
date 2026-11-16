@@ -49,6 +49,10 @@ export function CopyrightToggle({ basemap }: { basemap: BasemapKind }) {
       const rect = map?.getBoundingClientRect();
       const canvasRect = canvas?.getBoundingClientRect();
       const visual = window.visualViewport;
+      const iosStandalone = (navigator as Navigator & { standalone?: boolean }).standalone;
+      const mode = matchMedia("(display-mode: standalone)").matches ? "standalone"
+        : matchMedia("(display-mode: fullscreen)").matches ? "fullscreen"
+        : matchMedia("(display-mode: minimal-ui)").matches ? "minimal-ui" : "browser";
       const round = (value: number | undefined) => value == null ? "?" : Math.round(value * 10) / 10;
       const safe = safeArea ? getComputedStyle(safeArea).paddingBottom : "?";
       setDiagnostics([
@@ -56,7 +60,7 @@ export function CopyrightToggle({ basemap }: { basemap: BasemapKind }) {
         `可视区 ${round(visual?.width)}×${round(visual?.height)}，顶部 ${round(visual?.offsetTop)}`,
         `地图顶/底 ${round(rect?.top)}/${round(rect?.bottom)}，高度 ${round(rect?.height)}`,
         `画布顶/底 ${round(canvasRect?.top)}/${round(canvasRect?.bottom)}；底部安全区 ${safe}`,
-        `模式 ${matchMedia("(display-mode: standalone)").matches ? "主屏幕" : "浏览器"}；像素比 ${devicePixelRatio}`,
+        `模式 ${mode}；iOS 独立 ${iosStandalone == null ? "未知" : iosStandalone ? "是" : "否"}；像素比 ${devicePixelRatio}`,
       ]);
     };
     measure();

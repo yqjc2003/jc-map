@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#68755e">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>地图边缘测试</title>
+  <script>
+    // 各组用不同 URL 重新加载，减少上一组的栏色残留。
+    const mode = new URLSearchParams(location.search).get("mode");
+    document.documentElement.dataset.mode = ["bare", "bar", "scroll"].includes(mode) ? mode : "base";
+  </script>
+  <style>
+    * { box-sizing: border-box }
+    html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none }
+    body {
+      background: #68755e; color: #132a37;
+      font: 15px/1.5 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+    .viewport { height: 100dvh; overflow: hidden; display: flex; align-items: end }
+    /* 宽斜带和细网格一起移动，方便区分纯色、模糊和真实图案。 */
+    .chart {
+      position: fixed; inset: 0 0 auto; height: 100lvh;
+      background:
+        linear-gradient(#ffffff30 1px, transparent 1px) 0 0 / 32px 32px,
+        linear-gradient(90deg, #ffffff30 1px, transparent 1px) 0 0 / 32px 32px,
+        repeating-linear-gradient(128deg, #195366 0 72px, #387e88 72px 132px,
+          #f7cc70 132px 148px, #195366 148px 152px, #b6ddd5 152px 208px);
+    }
+    .shift .chart { background-position: 77px 0 }
+    [data-mode="base"] .viewport::after {
+      content: ""; position: fixed; inset: 0 0 auto; height: 56px;
+      background: linear-gradient(#68755e, transparent);
+    }
+    footer {
+      position: relative; width: 100%; background: rgba(20,22,26,.95);
+      color: white; text-align: center; line-height: 50px;
+      padding-bottom: max(14px, env(safe-area-inset-bottom));
+    }
+    [data-mode="bar"] footer { position: fixed; inset: auto 0 0; background: #14161a }
+    [data-mode="bare"] footer, [data-mode="scroll"] footer { display: none }
+    html[data-mode="scroll"], [data-mode="scroll"] body { overflow: visible; height: auto }
+    [data-mode="scroll"] .viewport { display: block; height: auto; overflow: visible }
+    [data-mode="scroll"] .chart { position: static; height: 220lvh }
+    main {
+      position: fixed; top: 50%; left: 50%; transform: translate(-50%,-50%);
+      width: min(360px, 92vw); max-height: calc(100dvh - 154px); overflow: auto;
+      background: #fbfcfa; padding: 18px; border-radius: 10px;
+    }
+    h1 { margin: 0 0 12px; font-size: 20px }
+    nav { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px }
+    a, button {
+      background: #e4ecee; color: inherit; text-align: center; font: inherit; font-weight: 600;
+      text-decoration: none; font-size: 14px; line-height: 44px; border: 0; cursor: pointer;
+    }
+    a[aria-current] { background: #195366; color: white }
+    :focus-visible { outline: 3px solid #ad5100; outline-offset: -3px }
+    p { margin: 14px 0 }
+    button { display: block; width: 100%; background: #f7cc70; border-radius: 4px }
+    #info { margin: 12px 0 0; font-size: 12px; font-variant-numeric: tabular-nums; color: #46626c }
+    @media (max-height: 530px) {
+      main { padding: 10px 14px; max-height: calc(100dvh - 100px); top: 44% }
+      h1 { display: none }
+      p, #info { margin: 6px 0; font-size: 13px }
+    }
+  </style>
+</head>
+<body>
+  <div class="viewport">
+    <div class="chart" aria-hidden="true"></div>
+    <footer>应用底栏</footer>
+  </div>
+  <main>
+    <h1>Safari 地图边缘测试</h1>
+    <nav aria-label="对照组">
+      <a href="?mode=base">原布局</a>
+      <a href="?mode=bare">裸图</a>
+      <a href="?mode=bar">固定栏</a>
+      <a href="?mode=scroll">滚动</a>
+    </nav>
+    <p id="hint"></p>
+    <button type="button">平移条纹</button>
+    <p id="info"></p>
+  </main>
+  <script>
+    const group = document.documentElement.dataset.mode;
+    document.querySelector('a[href="?mode=' + group + '"]').setAttribute("aria-current", "page");
+    document.querySelector("#hint").textContent = {
+      base: "模拟现有顶部渐变和深色底栏。观察地址栏背后是否仍为灰绿色。",
+      bare: "已去掉渐变和底栏。平移条纹，看时钟和地址栏背后的黄线是否一起移动。",
+      bar: "底栏固定且完全不透明。对比原布局，看地址栏背景是否也变为深色。",
+      scroll: "页面停在文档中段。平移条纹，观察两端黄线，再在图案上滑动到页面边界作对比。"
+    }[group];
+    document.querySelector("button").onclick = () => document.body.classList.toggle("shift");
+    const standalone = navigator.standalone || matchMedia("(display-mode: standalone)").matches;
+    const update = () => {
+      const height = Math.round(window.visualViewport?.height ?? innerHeight);
+      const api = document.fullscreenEnabled || document.webkitFullscreenEnabled;
+      document.querySelector("#info").textContent = [
+        standalone ? "独立模式" : "浏览器", "可视高度 " + height, "滚动 " + Math.round(scrollY),
+        api ? "全屏 API 可用" : "未检测到全屏 API"
+      ].join(" · ");
+    };
+    if (group === "scroll") {
+      history.scrollRestoration = "manual";
+      addEventListener("load", () => scrollTo(0, (document.documentElement.scrollHeight - innerHeight) / 2));
+    }
+    addEventListener("resize", update);
+    addEventListener("scroll", update, { passive: true });
+    window.visualViewport?.addEventListener("resize", update);
+    update();
+  </script>
+</body>
+</html>

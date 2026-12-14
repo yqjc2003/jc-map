@@ -1,7 +1,7 @@
 import type { Map as MapLibreMap } from "maplibre-gl";
 
 // 定位目标需要落在可见地图中心。只偏移本次定位，不改变拖动、缩放或台风重绘的视角。
-function coveredSpace(map: MapLibreMap) {
+export function coveredSpace(map: MapLibreMap) {
   const root = map.getContainer().parentElement;
   const card = root?.querySelector<HTMLElement>(".pn--desktop");
   const sheet = root?.querySelector<HTMLElement>(".pn-sheet, .all-menu--sheet");

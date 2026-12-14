@@ -1998,3 +1998,72 @@ html[data-ios-browser="true"] .map-container::after {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* 实时数据面板 */
+.feed-links a, .alarm-list a { color: var(--accent); text-underline-offset: 2px; }
+.alarm-list a { margin-left: auto; }
+.alarm-list div.row { cursor: default; }
+.alarm-stats {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.alarm-stats th { font-weight: 500; }
+.alarm-stats th, .alarm-stats td {
+  text-align: center;
+  border-bottom: 1px solid var(--rule);
+  padding: 6px 0;
+}
+.alarm-stats th:first-child { text-align: left; color: var(--ink-3); }
+.alarm-stats i, .air-bands i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 4px;
+  border-radius: 50%;
+}
+.feed-pager, .radar-times, .radar-opacity {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.air-bands, .radar-sources, .radar-player {
+  display: grid;
+  align-items: center;
+  gap: 6px;
+}
+.air-bands {
+  grid-template-columns: repeat(3, 1fr);
+  font: 12px var(--mono);
+  color: var(--ink-2);
+  padding: 4px 0;
+}
+.radar-sources { grid-template-columns: 1fr 1fr; }
+.radar-player { grid-template-columns: auto 1fr auto auto; }
+.radar-player .btn { height: 38px; padding-inline: 10px; }
+.radar-player .btn svg { width: 16px; height: 16px; }
+.radar-times { font-size: 11px; color: var(--ink-3); }
+.radar-opacity { margin-top: 6px; }
+.radar-opacity span { min-width: 34px; text-align: right; }
+.radar-opacity input { flex: 1; }
+.radar-range { width: 100%; min-width: 0; min-height: 24px; cursor: pointer; accent-color: var(--accent); }
+.radar-legend { display: flex; border-radius: 2px; overflow: hidden; }
+.radar-legend i { height: 8px; flex: 1; }
+
+.feed-overview {
+  border: none;
+  background: none;
+  padding: 3px;
+  cursor: pointer;
+  color: var(--accent);
+  font: inherit;
+}
+.feed-overview:hover { text-decoration: underline; }
+.row-title b { flex: 0 0 auto; font-weight: 600; }
+.quake-place { color: var(--ink-2); font-size: 13px; overflow-wrap: anywhere; }

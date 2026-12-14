@@ -24,7 +24,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { IconLoader2 } from "@/lib/icons";
 import { Popup, type MapLayerMouseEvent } from "maplibre-gl";
-import { useMap } from "./map-context";
+import { hitsObservation, useMap } from "./map-context";
 import { PanelFrame } from "./panel-frame";
 import { ListRow } from "./list-row";
 import { fetchTyphoons } from "@/lib/api/typhoon";
@@ -158,6 +158,7 @@ export function TyphoonPanel({ open, onClose, variant }: TyphoonPanelProps) {
     if (!map || !ready) return;
 
     const handleClick = (event: MapLayerMouseEvent) => {
+      if (hitsObservation(event)) return;
       const feature = event.features?.[0];
       const props = feature?.properties as Record<string, unknown> | undefined;
       if (!props) return;

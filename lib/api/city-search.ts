@@ -68,7 +68,7 @@ function parseLonLat(text?: string): { lon: number; lat: number } | null {
  * queryType=1 需要同时给 mapBound 与 level，level=12 表示「城市」级别。
  * mapBound 固定用中国境内的范围（见 lib/map/map-config.ts）。
  */
-async function searchAdministrativeAreas(
+export async function searchAdministrativeAreas(
   keyword: string
 ): Promise<{ name: string; lon: number; lat: number }[]> {
   try {
@@ -104,7 +104,7 @@ async function searchAdministrativeAreas(
  * 例如 "London" 会命中内蒙古一个叫「London」的景点，
  * 所以必须检查 level 字段，只认「行政区划」。
  */
-async function searchByGeocode(
+export async function searchByGeocode(
   keyword: string
 ): Promise<{ name: string; lon: number; lat: number } | null> {
   try {

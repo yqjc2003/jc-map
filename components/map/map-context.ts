@@ -8,7 +8,7 @@
  */
 
 import { createContext, useContext } from "react";
-import type { Map as MapLibreMap } from "maplibre-gl";
+import type { Map as MapLibreMap, MapLayerMouseEvent } from "maplibre-gl";
 
 export interface MapContextValue {
   /** MapLibre Map 实例（样式加载完成后可用） */
@@ -41,4 +41,11 @@ export const MapContext = createContext<MapContextValue>(defaultValue);
 /** 获取当前 Map 实例 */
 export function useMap(): MapContextValue {
   return useContext(MapContext);
+}
+
+// 已关闭面板保留的图层让位于上方的实时数据点，避免同一次点击弹出两个气泡。
+export function hitsObservation(event: MapLayerMouseEvent) {
+  return event.target.queryRenderedFeatures(event.point).some(({ layer }) =>
+    (layer.metadata as { observation?: boolean } | undefined)?.observation
+  );
 }

@@ -29,7 +29,7 @@ import {
 } from "@/lib/icons";
 import { Popup, type MapLayerMouseEvent } from "maplibre-gl";
 import { flyToPoint } from "./camera";
-import { useMap } from "./map-context";
+import { hitsObservation, useMap } from "./map-context";
 import { PanelFrame } from "./panel-frame";
 import { ListRow } from "./list-row";
 import { fetchNfzAreas, type NfzBounds } from "@/lib/api/nfz";
@@ -226,6 +226,7 @@ export function NfzPanel({ open, onClose, variant }: NfzPanelProps) {
     if (!map || !ready) return;
 
     const handleClick = (event: MapLayerMouseEvent) => {
+      if (hitsObservation(event)) return;
       const feature = event.features?.[0];
       const props = feature?.properties as Record<string, unknown> | undefined;
       if (!props) return;

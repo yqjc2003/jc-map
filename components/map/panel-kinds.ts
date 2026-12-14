@@ -16,9 +16,7 @@
  * **域 → 成员**
  *
  * 分组按「功能属于哪个域」划分，而不是按实现顺序堆：
- * 地图 / 气象 / 航空 / 环境 / 地学。未来的实时航班、灾害预警、
- * 雷达回波、空气质量、地震目录都各有其位 —— 先以 `status: "planned"`
- * 占位，实现后把 target 填上、状态改成 ready 即可，不改任何布局。
+ * 地图 / 气象 / 航空 / 环境 / 地学。新增功能在对应分组登记目标面板即可。
  *
  * `label` 与面板可见标题**逐字一致**（规范 §8：aria-label 与可见标题对齐）。
  * 「地点搜索」「行政区划」是天地图服务面板的两个页签，作为两个独立入口
@@ -41,7 +39,7 @@ import {
 } from "@/lib/icons";
 
 /** 已实现的业务面板 */
-export type PanelKind = "services" | "weather" | "typhoon" | "nfz";
+export type PanelKind = "services" | "weather" | "typhoon" | "nfz" | "flights" | "alert" | "aqi" | "quakes" | "radar";
 
 /** 天地图服务面板的两个页签（由 app/page.tsx 受控） */
 export type ServiceTab = "search" | "admin";
@@ -109,13 +107,15 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         key: "alert",
         label: "灾害预警信号",
         icon: IconAlertTriangle,
-        status: "planned",
+        status: "ready",
+        target: { panel: "alert" },
       },
       {
         key: "radar",
         label: "雷达回波拼图",
         icon: IconRadar2,
-        status: "planned",
+        status: "ready",
+        target: { panel: "radar" },
       },
     ],
   },
@@ -134,7 +134,8 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         key: "flights",
         label: "实时航班态势",
         icon: IconPlane,
-        status: "planned",
+        status: "ready",
+        target: { panel: "flights" },
       },
     ],
   },
@@ -153,7 +154,8 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         key: "aqi",
         label: "空气质量 AQI",
         icon: IconWind,
-        status: "planned",
+        status: "ready",
+        target: { panel: "aqi" },
       },
     ],
   },
@@ -165,7 +167,8 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         key: "quakes",
         label: "地震目录",
         icon: IconActivity,
-        status: "planned",
+        status: "ready",
+        target: { panel: "quakes" },
       },
     ],
   },

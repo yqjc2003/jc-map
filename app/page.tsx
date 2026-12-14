@@ -69,6 +69,12 @@ import {
   clampExaggeration,
 } from "@/lib/map/terrain";
 
+const FlightPanel = dynamic(() => import("@/components/map/flight-panel").then(m => m.FlightPanel), { ssr: false });
+const AlarmPanel = dynamic(() => import("@/components/map/alarm-panel").then(m => m.AlarmPanel), { ssr: false });
+const AirQualityPanel = dynamic(() => import("@/components/map/air-quality-panel").then(m => m.AirQualityPanel), { ssr: false });
+const QuakePanel = dynamic(() => import("@/components/map/quake-panel").then(m => m.QuakePanel), { ssr: false });
+const RadarPanel = dynamic(() => import("@/components/map/radar-panel").then(m => m.RadarPanel), { ssr: false });
+
 const MapView = dynamic(() => import("@/components/map/map-view"), {
   ssr: false,
   loading: () => (
@@ -209,7 +215,7 @@ export default function HomePage() {
         {/* 桌面：右上四行折叠工具条（移动端由「视图」抽屉取代） */}
         {!isMobile && <Toolbar {...controls} />}
 
-        {/* 四个业务面板：骨架由 variant 决定（桌面卡片 / 移动抽屉） */}
+        {/* 业务面板：骨架由 variant 决定（桌面卡片 / 移动抽屉） */}
         <ServicePanel
           open={activePanel === "services"}
           onClose={closePanel}
@@ -237,6 +243,13 @@ export default function HomePage() {
           onClose={closePanel}
           variant={panelVariant}
         />
+
+        {/* 数据面板按需挂载，关闭即释放图层和轮询。 */}
+        {activePanel === "flights" && <FlightPanel variant={panelVariant} onClose={closePanel} />}
+        {activePanel === "alert" && <AlarmPanel variant={panelVariant} onClose={closePanel} />}
+        {activePanel === "aqi" && <AirQualityPanel variant={panelVariant} onClose={closePanel} />}
+        {activePanel === "quakes" && <QuakePanel variant={panelVariant} onClose={closePanel} />}
+        {activePanel === "radar" && <RadarPanel variant={panelVariant} onClose={closePanel} />}
 
         {/* 移动端「视图」抽屉：投影 / 底图 / 标注 / 地形 */}
         {isMobile && (

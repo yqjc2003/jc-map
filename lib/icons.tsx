@@ -61,6 +61,10 @@ import IconPerspective from "@tabler/icons-react/icons/IconPerspective";
 import IconPlane from "@tabler/icons-react/icons/IconPlane";
 import IconPlus from "@tabler/icons-react/icons/IconPlus";
 import IconRadar2 from "@tabler/icons-react/icons/IconRadar2";
+import IconPlayerPlay from "@tabler/icons-react/icons/IconPlayerPlay";
+import IconPlayerPause from "@tabler/icons-react/icons/IconPlayerPause";
+import IconPlayerSkipBack from "@tabler/icons-react/icons/IconPlayerSkipBack";
+import IconPlayerSkipForward from "@tabler/icons-react/icons/IconPlayerSkipForward";
 import IconRefresh from "@tabler/icons-react/icons/IconRefresh";
 import IconRoadSign from "@tabler/icons-react/icons/IconRoadSign";
 import IconSatellite from "@tabler/icons-react/icons/IconSatellite";
@@ -102,6 +106,10 @@ export {
   IconPlane,
   IconPlus,
   IconRadar2,
+  IconPlayerPlay,
+  IconPlayerPause,
+  IconPlayerSkipBack,
+  IconPlayerSkipForward,
   IconRefresh,
   IconRoadSign,
   IconSatellite,

@@ -9,13 +9,29 @@
  *
  * 上游接口有 1000km 对角线的硬限制，视野太大时代理层会把检索框按中心缩小，
  * 面板上会给出提示。
+ *
+ * **摘要为什么只有一个元素**（规范 §2.2 第 10 条）：
+ * 旧版 `.nfz-summary` 里只有一句「共 N 个限飞区」，却用 `space-between` 排版，
+ * 单元素撑开两端的写法在窄面板里看起来像是布局坏掉了。
+ * 现在总数并进 `PanelFrame` 的 meta（头部摘要行），
+ * 结果区上方只留一条 `.sumline`（`N 个限飞区` + `按等级排序`），有结果时才出现。
+ *
+ * **加载为什么要有独立提示**（规范 §2.2 第 5 条 / §5.3）：
+ * 旧版查询中只是把按钮文案改成「查询中…」，列表区一片空白，
+ * 用户不知道是没数据还是在等。现在按钮内 spinner 与列表级 `.busy` 一起给。
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Loader2, LocateFixed, RefreshCw, Scan, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  IconCurrentLocation,
+  IconLoader2,
+  IconRadar2,
+} from "@/lib/icons";
 import { Popup, type MapLayerMouseEvent } from "maplibre-gl";
+import { flyToPoint } from "./camera";
 import { useMap } from "./map-context";
 import { PanelFrame } from "./panel-frame";
+import { ListRow } from "./list-row";
 import { fetchNfzAreas, type NfzBounds } from "@/lib/api/nfz";
 import { getCurrentPosition } from "@/lib/api/geolocation";
 import {
@@ -55,26 +71,38 @@ const LEVEL_SEVERITY: Record<number, number> = {
 /** 按当前位置检索时的半径（km） */
 const LOCATE_RADIUS_KM = 50;
 
-interface NfzPanelProps {
+export interface NfzPanelProps {
   /** 是否开启 */
   open: boolean;
   /** 关闭回调 */
   onClose: () => void;
+  /** 骨架：桌面卡片 / 移动抽屉，由 app/page.tsx 传入 */
+  variant: "card" | "sheet";
 }
 
-export function NfzPanel({ open, onClose }: NfzPanelProps) {
+export function NfzPanel({ open, onClose, variant }: NfzPanelProps) {
   const { map, ready, registerInteractiveLayer, unregisterInteractiveLayer } =
     useMap();
 
   const popupRef = useRef<Popup | null>(null);
   const initialized = useRef(false);
   const queryVersion = useRef(0);
+  const focusTarget = useRef<[number, number] | null>(null);
+  const [selectedId, setSelectedId] = useState<number | null>(null);
   const [hasResult, setHasResult] = useState(false);
   const [areas, setAreas] = useState<NfzArea[]>([]);
   const [loading, setLoading] = useState(false);
   const [locating, setLocating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [truncated, setTruncated] = useState(false);
+
+  useLayoutEffect(() => {
+    if (loading) return;
+    if (map && open && focusTarget.current) {
+      flyToPoint(map, focusTarget.current, 12);
+    }
+    focusTarget.current = null;
+  }, [map, loading, open]);
 
   /* ---------------- 查询 ---------------- */
 
@@ -84,10 +112,12 @@ export function NfzPanel({ open, onClose }: NfzPanelProps) {
       lon?: number;
       lat?: number;
       radius?: number;
-    }) => {
-      if (!map) return;
+    }, focusBox = false) => {
+      if (!map || !ready) return;
 
       const version = ++queryVersion.current;
+      popupRef.current?.remove();
+      setSelectedId(null);
       setLoading(true);
       setError(null);
 
@@ -99,22 +129,25 @@ export function NfzPanel({ open, onClose }: NfzPanelProps) {
         setTruncated(result.truncated);
         setNfzData(map, result.areas);
         setNfzSearchBox(map, result.bounds);
+        if (focusBox) focusTarget.current = [result.center.lng, result.center.lat];
       } catch (err) {
         if (version !== queryVersion.current) return;
+        focusTarget.current = null;
         setHasResult(false);
         setAreas([]);
         setTruncated(false);
         clearNfzData(map);
-        setError(err instanceof Error ? err.message : String(err));
+        const reason = err instanceof Error && /[\u4e00-\u9fff]/.test(err.message) ? err.message : "限飞区查询失败";
+        setError(reason + "，请调整视野或稍后重试。");
       } finally {
         if (version === queryVersion.current) setLoading(false);
       }
     },
-    [map]
+    [map, ready]
   );
 
   /** 按当前地图视野检索 */
-  const queryViewport = useCallback(async () => {
+  const queryViewport = useCallback(async (focusBox = true) => {
     if (!map) return;
     const b = map.getBounds();
     await runQuery({
@@ -124,30 +157,31 @@ export function NfzPanel({ open, onClose }: NfzPanelProps) {
         east: b.getEast(),
         north: b.getNorth(),
       },
-    });
+    }, focusBox);
   }, [map, runQuery]);
 
   /** 按设备当前位置检索 */
   const queryByPosition = useCallback(async () => {
+    if (!ready || !map) return;
+    const version = ++queryVersion.current;
+    setError(null);
     setLocating(true);
     try {
       const position = await getCurrentPosition();
-      map?.flyTo({
-        center: [position.lng, position.lat],
-        zoom: 12,
-        duration: 1200,
-      });
+      if (version !== queryVersion.current) return;
+      setLocating(false);
+      focusTarget.current = [position.lng, position.lat];
       await runQuery({
         lon: position.lng,
         lat: position.lat,
         radius: LOCATE_RADIUS_KM,
       });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "定位失败");
+      if (version === queryVersion.current) setError(err instanceof Error ? err.message : "定位失败，请重试。");
     } finally {
-      setLocating(false);
+      if (version === queryVersion.current) setLocating(false);
     }
-  }, [map, runQuery]);
+  }, [map, ready, runQuery]);
 
   /* 首次打开时查询；收起面板保留地图结果 */
   useEffect(() => {
@@ -155,7 +189,7 @@ export function NfzPanel({ open, onClose }: NfzPanelProps) {
     ensureNfzLayers(map);
     if (open && !initialized.current) {
       initialized.current = true;
-      void queryViewport();
+      void queryViewport(false);
     }
   }, [map, ready, open, queryViewport]);
 
@@ -163,6 +197,9 @@ export function NfzPanel({ open, onClose }: NfzPanelProps) {
     popupRef.current?.remove();
     popupRef.current = null;
     queryVersion.current += 1;
+    focusTarget.current = null;
+    setSelectedId(null);
+    setLocating(false);
     setLoading(false);
     setHasResult(false);
     setAreas([]);
@@ -221,7 +258,8 @@ export function NfzPanel({ open, onClose }: NfzPanelProps) {
       };
 
       const effective = nfzEffectiveText(area);
-      const url = area.url;
+      setSelectedId(area.area_id);
+      const url = /^https?:\/\//i.test(area.url) ? area.url : "";
 
       popupRef.current?.remove();
       popupRef.current = new Popup({ closeButton: true, maxWidth: "280px" })
@@ -244,10 +282,10 @@ export function NfzPanel({ open, onClose }: NfzPanelProps) {
         .addTo(map);
     };
 
-    map.on("click", NFZ_LAYER_IDS.fill, handleClick);
+    map.on("click", [NFZ_LAYER_IDS.fill, NFZ_LAYER_IDS.outline], handleClick);
 
     return () => {
-      map.off("click", NFZ_LAYER_IDS.fill, handleClick);
+      map.off("click", [NFZ_LAYER_IDS.fill, NFZ_LAYER_IDS.outline], handleClick);
     };
   }, [map, ready]);
 
@@ -266,115 +304,116 @@ export function NfzPanel({ open, onClose }: NfzPanelProps) {
 
   const handleSelect = (area: NfzArea) => {
     if (!map) return;
-    map.flyTo({
-      center: [area.lng, area.lat],
-      zoom: 13,
-      duration: 1200,
-    });
+    popupRef.current?.remove();
+    setSelectedId(area.area_id);
+    flyToPoint(map, [area.lng, area.lat], 13);
   };
+
 
   if (!open) return null;
 
   return (
     <PanelFrame
-      label="限飞区查询"
       title="限飞区查询"
+      meta="大疆 FlySafe · 仅检索中国大陆"
       onClose={onClose}
-      actions={
-        <>
-        <button type="button" className="icon-btn" onClick={clearResults} disabled={!hasResult && !loading} title="清除限飞区" aria-label="清除限飞区">
-          <Trash2 size={15} strokeWidth={1.75} />
-        </button>
-        <button
-          type="button"
-          className="icon-btn"
-          onClick={() => void queryViewport()}
-          disabled={loading}
-          title="按当前视野重新查询"
-          aria-label="按当前视野重新查询"
-        >
-          {loading ? (
-            <Loader2 size={15} strokeWidth={1.75} className="icon-spin" />
-          ) : (
-            <RefreshCw size={15} strokeWidth={1.75} />
-          )}
-        </button>
-        </>
-      }
+      onClear={clearResults}
+      clearDisabled={!hasResult && !loading && !locating}
+      clearLabel="清除限飞区"
+      onRefresh={() => void queryViewport()}
+      refreshing={loading}
+      refreshDisabled={!ready || locating}
+      refreshLabel="按当前视野重新查询"
+      variant={variant}
     >
-      {error && <div className="service-error">{error}</div>}
+      {error ? <p className="err" role="alert">{error}</p> : null}
 
-      <div className="service-panel-body">
-        <section className="service-section">
-          <p className="service-hint">
-            数据源：大疆 FlySafe 地理围栏，仅检索中国大陆范围。按当前地图视野查询，缩小地图可以看到更多细节。
+      {/* ---------- 检索 ---------- */}
+      <div className="sec">
+        <p className="hint">
+          按当前视野查询，或查看当前位置周边 50 公里内的限飞区。
+        </p>
+
+        <div className="field-row">
+          <button
+            type="button"
+            className={loading ? "btn btn--primary is-busy" : "btn btn--primary"}
+            onClick={() => void queryViewport()}
+            disabled={!ready || loading || locating}
+          >
+            {loading ? <IconLoader2 size={14} /> : <IconRadar2 size={14} />}
+            {loading ? "查询中…" : "查询当前视野"}
+          </button>
+          <button
+            type="button"
+            className={locating ? "btn is-busy" : "btn"}
+            onClick={() => void queryByPosition()}
+            disabled={!ready || loading || locating}
+          >
+            {locating ? <IconLoader2 size={14} /> : <IconCurrentLocation size={14} />}
+            {locating ? "定位中…" : "按当前位置"}
+          </button>
+        </div>
+      </div>
+
+      {/* ---------- 结果 ---------- */}
+      <div className="sec">
+        {truncated ? (
+          <p className="hint warn">
+            当前视野超过大疆接口的检索上限（矩形对角线 ≤ 1000km），已按中心自动缩小范围。
           </p>
+        ) : null}
 
-          <div className="service-row">
-            <button
-              type="button"
-              className="service-btn primary has-icon"
-              onClick={() => void queryViewport()}
-              disabled={loading}
-            >
-              <Scan size={14} strokeWidth={1.75} aria-hidden />
-              {loading ? "查询中…" : "查询当前视野"}
-            </button>
-            <button
-              type="button"
-              className="service-btn has-icon"
-              onClick={() => void queryByPosition()}
-              disabled={loading || locating}
-            >
-              <LocateFixed size={14} strokeWidth={1.75} aria-hidden />
-              {locating ? "定位中…" : "按当前位置"}
-            </button>
-          </div>
+        {/* 列表级加载：按钮的 spinner 只管按钮本身，结果区要有自己的一行 */}
+        {loading ? (
+          <p className="busy" role="status">
+            <IconLoader2 size={12} />
+            正在查询限飞区…
+          </p>
+        ) : null}
 
-          {truncated && (
-            <p className="service-hint nfz-warn">
-              当前视野超过大疆接口的检索上限（矩形对角线 ≤ 1000km），已按中心自动缩小范围。
-            </p>
-          )}
+        {/* 空态分两种：还没查过 → 指出下一步动作；查过没结果 → 指出该怎么调 */}
+        {!loading && areas.length === 0 && !error ? (
+          <p className="empty" role="status">
+            {hasResult
+              ? "当前范围内没有限飞区记录，缩小地图再查一次。"
+              : "点击查询当前视野，查看限飞区。"}
+          </p>
+        ) : null}
 
-          {!loading && areas.length === 0 && !error && (
-            <p className="service-hint">{hasResult ? "当前范围内没有限飞区记录。" : "点击查询当前视野，查看限飞区。"}</p>
-          )}
-
-          {areas.length > 0 && (
-            <div className="nfz-summary">
-              <span>共 {areas.length} 个限飞区</span>
+        {areas.length > 0 ? (
+          <>
+            <div className="sumline" role="status">
+              <b>{areas.length}</b> 个限飞区
+              <span>按等级排序</span>
             </div>
-          )}
 
-          <ul className="service-list nfz-list">
-            {sorted.map((area) => {
-              const info = nfzLevelInfo(area.level);
-              const effective = nfzEffectiveText(area);
+            <ul className="list">
+              {sorted.map((area) => {
+                const info = nfzLevelInfo(area.level);
+                const effective = nfzEffectiveText(area);
+                const type = nfzTypeLabel(area.type);
 
-              return (
-                <li key={`${area.area_id}-${area.name}`}>
-                  <button
-                    type="button"
-                    className="service-list-item"
+                return (
+                  <ListRow
+                    key={`${area.area_id}-${area.name}`}
+                    active={selectedId === area.area_id}
+                    title={area.name}
+                    dot={info.color}
+                    meta={
+                      <span>
+                        {info.label}{type !== info.label && " · " + type}
+                        {effective && <> · <span className="reading">{effective}</span></>}
+                      </span>
+                    }
                     onClick={() => handleSelect(area)}
-                  >
-                    <strong>{area.name}</strong>
-                    <span>
-                      <i
-                        className="nfz-dot"
-                        style={{ background: info.color }}
-                        aria-hidden
-                      />
-                      {info.label} · {nfzTypeLabel(area.type)}
-                      {effective ? ` · ${effective}` : ""}
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
+                    hint="点击在地图上定位"
+                  />
+                );
+              })}
+            </ul>
+          </>
+        ) : null}
       </div>
     </PanelFrame>
   );

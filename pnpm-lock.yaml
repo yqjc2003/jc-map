@@ -8,9 +8,9 @@ importers:
 
   .:
     dependencies:
-      lucide-react:
-        specifier: ^1.69.0
-        version: 1.73.0(@types/react@18.3.31)(react@18.3.1)
+      '@tabler/icons-react':
+        specifier: ^3.58.0
+        version: 3.58.0(react@18.3.1)
       maplibre-gl:
         specifier: ^6.16.0
         version: 6.18.0
@@ -291,6 +291,14 @@ packages:
   '@swc/helpers@0.5.15':
     resolution: {integrity: sha512-JQ5TuMi45Owi4/BIMAJBoSQoOJu12oOk/gADqlcUL9JEdHB8vyjUSsxqeNXnmXHjYKMi2WcYtezGEEhqUI/E2g==}
 
+  '@tabler/icons-react@3.58.0':
+    resolution: {integrity: sha512-D54BfBKZyOUNEdnJCohjpP9uxjsNiowTqNDc1u67rIzsYITVzjkU/hfW292TAPd3PFpdDq8QurhnWELAvI82KA==}
+    peerDependencies:
+      react: '>= 16'
+
+  '@tabler/icons@3.58.0':
+    resolution: {integrity: sha512-EWiT6i4Z5sowYbH843Utt7y3iu0MAwS/KCc0oD5GDh9febJ70BEIEd6SmVrW0GivTT/Zqwa7W2feXy9JDM5FLQ==}
+
   '@types/geojson@7946.0.16':
     resolution: {integrity: sha512-6C8nqWur3j98U6+lXDfTUWIfgvZU+EumvpHKcYjujKH7woYyLj2sUmff0tRhrqM7BohUw7Pz3ZB1jj2gW9Fvmg==}
 
@@ -342,15 +350,6 @@ packages:
   loose-envify@1.4.0:
     resolution: {integrity: sha512-lyuxPGr/Wfhrlem2CL/UcnUc1zcqKAImBDzukY7Y5F/yQiNdko6+fRLevlw1HgMySw7f611UIY408EtxRSoK3Q==}
     hasBin: true
-
-  lucide-react@1.73.0:
-    resolution: {integrity: sha512-fVOzGviL9mTfHenG1PbCfIceavyGlnpYNSYr+aGZHLRymAJ7DTP6KHuqt0uBkCKAoenr1UVkwSbDIYt2xIesEQ==}
-    peerDependencies:
-      '@types/react': '*'
-      react: ^16.5.1 || ^17.0.0 || ^18.0.0 || ^19.0.0
-    peerDependenciesMeta:
-      '@types/react':
-        optional: true
 
   maplibre-gl@6.18.0:
     resolution: {integrity: sha512-8ucT+RhJtEZGFvWGPioVQwvOPMAIuUehEgxl2dELw9aJmX4SpUi+OCHHAD33B9EuohNC7kC/gccJacUgTMQfQQ==}
@@ -653,6 +652,13 @@ snapshots:
     dependencies:
       tslib: 2.9.1
 
+  '@tabler/icons-react@3.58.0(react@18.3.1)':
+    dependencies:
+      '@tabler/icons': 3.58.0
+      react: 18.3.1
+
+  '@tabler/icons@3.58.0': {}
+
   '@types/geojson@7946.0.16': {}
 
   '@types/node@20.19.43':
@@ -696,12 +702,6 @@ snapshots:
   loose-envify@1.4.0:
     dependencies:
       js-tokens: 4.0.0
-
-  lucide-react@1.73.0(@types/react@18.3.31)(react@18.3.1):
-    dependencies:
-      react: 18.3.1
-    optionalDependencies:
-      '@types/react': 18.3.31
 
   maplibre-gl@6.18.0:
     dependencies:

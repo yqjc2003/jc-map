@@ -34,11 +34,17 @@ export const TERRAIN_EXAGGERATION_MIN = 1;
  */
 export const TERRAIN_EXAGGERATION_MAX = 10;
 
-/** 拖动条步长（0.1 倍足够细腻，也能精确落在默认的 1.2 倍上） */
+/** 拖动条步长（0.1 倍足够细腻，也能精确落在默认的 3 倍上） */
 export const TERRAIN_EXAGGERATION_STEP = 0.1;
 
-/** 默认夸张倍率（略微拉伸，山体轮廓比原始高程更清楚） */
-export const DEFAULT_TERRAIN_EXAGGERATION = 1.2;
+/**
+ * 默认夸张倍率
+ *
+ * 3 倍：山体轮廓一眼就能看出来，缩放级别低时也不会把地形压成一片平面。
+ * 轨道是线性的，这个值落在 (3−1)/(10−1) ≈ 22% 处，thumb 不会贴着左端，
+ * 看起来既不是"被关掉了"，也不夸张到失真。
+ */
+export const DEFAULT_TERRAIN_EXAGGERATION = 3;
 
 /**
  * 夸张倍率写入地图的最小间隔（毫秒）
@@ -71,7 +77,7 @@ export function clampExaggeration(value: number): number {
   return Number(stepped.toFixed(2));
 }
 
-/** 倍率的显示文案，如 "1.2×" */
+/** 倍率的显示文案，如 "3.0×" */
 export function formatExaggeration(value: number): string {
   return `${clampExaggeration(value).toFixed(1)}×`;
 }

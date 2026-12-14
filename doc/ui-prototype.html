@@ -1,0 +1,1236 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light" data-basemap="paper">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>我的地图 · UI 原型</title>
+<style>
+/* ============================================================
+   「我的地图」UI 原型 —— 纸感极简设计系统
+   概念：测绘图册 / Cartographic Folio
+   面板 = 铺在地图上的图例页；信息靠细线分隔与字号层级表达，不靠色块。
+   ============================================================ */
+
+/* ---------- 1. 令牌 ---------- */
+:root{
+  /* 纸与墨 */
+  --paper:      rgba(251,251,249,0.96);
+  --paper-2:    rgba(243,243,239,0.96);
+  --paper-3:    rgba(235,235,230,0.96);
+  --ink:        #15171b;
+  --ink-2:      #4e545c;
+  --ink-3:      #8a9098;
+  --rule:       rgba(21,23,27,0.10);
+  --rule-2:     rgba(21,23,27,0.20);
+
+  /* 唯一强调色：深靛墨（与天地图同族，避开地图上的红黄橙语义色） */
+  --accent:     #1f4e8c;
+  --accent-2:   #173d70;
+  --accent-tint:rgba(31,78,140,0.08);
+
+  /* 语义 */
+  --danger:     #a5311d;
+  --danger-tint:rgba(165,49,29,0.07);
+  --warn:       #8a5a00;
+
+  /* 形状 / 节奏 */
+  --r-panel: 6px;
+  --r-ctl:   4px;
+  --sp: 8px;
+
+  /* 地图底图 */
+  --map-land:  #e9ece2;
+  --map-band1: #dde2d2;
+  --map-band2: #cfd6c1;
+  --map-band3: #bec7ac;
+  --map-grat:  rgba(21,23,27,0.09);
+  --map-contour: rgba(21,23,27,0.13);
+  --map-water: #c4d7e3;
+  --map-label: rgba(21,23,27,0.45);
+
+  --font: "PingFang SC","Hiragino Sans GB","Source Han Sans SC","Noto Sans CJK SC","Microsoft YaHei",system-ui,-apple-system,sans-serif;
+  --mono: ui-monospace,"SF Mono","JetBrains Mono","Cascadia Mono",Consolas,monospace;
+}
+
+html[data-theme="dark"]{
+  --paper:      rgba(20,22,26,0.95);
+  --paper-2:    rgba(31,34,40,0.95);
+  --paper-3:    rgba(40,44,52,0.95);
+  --ink:        #e8eaed;
+  --ink-2:      #a6acb5;
+  --ink-3:      #767d87;
+  --rule:       rgba(255,255,255,0.10);
+  --rule-2:     rgba(255,255,255,0.20);
+
+  --accent:     #7aa9e0;
+  --accent-2:   #9cc3ee;
+  --accent-tint:rgba(122,169,224,0.14);
+
+  --danger:     #e08170;
+  --danger-tint:rgba(224,129,112,0.12);
+  --warn:       #d6a75a;
+
+  --map-land:  #1b1e22;
+  --map-band1: #262b30;
+  --map-band2: #2f363c;
+  --map-band3: #394148;
+  --map-grat:  rgba(255,255,255,0.06);
+  --map-contour: rgba(255,255,255,0.10);
+  --map-water: #1b262c;
+  --map-label: rgba(255,255,255,0.36);
+}
+
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  font-family:var(--font);
+  background:#e9e8e4;
+  color:var(--ink);
+  font-size:14px;
+  line-height:1.5;
+  -webkit-font-smoothing:antialiased;
+  overflow-x:hidden;
+}
+button{font:inherit;color:inherit;margin:0}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:2px}
+
+/* ---------- 2. 原型外壳（不属于 App UI） ---------- */
+.proto-bar{
+  position:sticky;top:0;z-index:80;
+  display:flex;align-items:center;gap:20px;flex-wrap:wrap;
+  padding:10px 20px;
+  background:rgba(251,251,249,0.94);
+  backdrop-filter:blur(10px);
+  border-bottom:1px solid rgba(21,23,27,0.12);
+  color:#15171b;
+}
+.proto-brand{font-weight:600;letter-spacing:.01em;font-size:14px;color:#15171b}
+.proto-brand small{display:block;font-weight:400;font-size:11px;color:#8a9098;letter-spacing:.02em}
+.proto-group{display:flex;align-items:center;gap:8px}
+.proto-group > span{font-size:11px;color:#8a9098;letter-spacing:.06em}
+.proto-seg{display:inline-flex;border:1px solid rgba(21,23,27,0.18);border-radius:4px;overflow:hidden;background:#fff}
+.proto-seg button{
+  border:0;background:transparent;padding:5px 12px;font-size:12.5px;cursor:pointer;color:#4e545c;
+}
+.proto-seg button + button{border-left:1px solid rgba(21,23,27,0.12)}
+.proto-seg button[aria-pressed="true"]{background:#15171b;color:#fff}
+.proto-note{margin-left:auto;font-size:12px;color:#8a9098;flex:1 1 200px;min-width:0;text-align:right}
+
+.proto-stage{
+  padding:32px 20px 64px;
+  display:flex;justify-content:center;align-items:flex-start;
+}
+
+/* ---------- 3. 设备外框 ---------- */
+.device{display:none}
+.device.is-on{display:block;width:100%;min-width:0}
+.device--desktop .frame{
+  width:100%;max-width:1320px;aspect-ratio:16/10;min-height:640px;
+  border:1px solid rgba(21,23,27,0.16);border-radius:10px;overflow:hidden;
+  background:#fff;position:relative;
+}
+.device--mobile .frame{
+  width:390px;height:844px;margin:0 auto;
+  border:1px solid rgba(21,23,27,0.16);border-radius:34px;overflow:hidden;
+  background:#fff;position:relative;
+  box-shadow:0 1px 0 rgba(21,23,27,.06);
+}
+.device--mobile .frame::after{
+  content:"";position:absolute;top:8px;left:50%;transform:translateX(-50%);
+  width:104px;height:22px;border-radius:12px;background:#15171b;z-index:60;
+}
+.device-cap{text-align:center;font-size:12px;color:#8a9098;margin-top:12px}
+
+/* ---------- 4. 地图底 ---------- */
+.map{position:absolute;inset:0;background:var(--map-land);overflow:hidden}
+.map svg{position:absolute;inset:0;width:100%;height:100%}
+.map-label{font-size:11px;fill:var(--map-label);font-family:var(--font)}
+.map-label--sea{font-style:italic;letter-spacing:.08em}
+.mk-label{font-size:10.5px;font-family:var(--font);fill:var(--ink)}
+
+/* ---------- 5. 通用控件 ---------- */
+.ibtn{
+  width:34px;height:34px;flex:0 0 auto;
+  display:inline-flex;align-items:center;justify-content:center;
+  border:1px solid var(--rule-2);border-radius:var(--r-ctl);
+  background:var(--paper);color:var(--ink);
+  cursor:pointer;position:relative;
+  transition:background .14s ease,border-color .14s ease,color .14s ease;
+}
+.ibtn:hover:not(:disabled){background:var(--paper-2);border-color:var(--rule-2)}
+.ibtn:disabled{opacity:.34;cursor:not-allowed}
+.ibtn.is-on{background:var(--accent);border-color:var(--accent);color:#fff}
+.ibtn--ghost{width:28px;height:28px;border-color:transparent;background:transparent}
+.ibtn--ghost:hover:not(:disabled){background:var(--paper-2)}
+.ibtn--sm{width:30px;height:30px}
+.ibtn svg{width:16px;height:16px;stroke-width:1.6}
+
+.dot{width:8px;height:8px;border-radius:50%;background:var(--c);display:inline-block;flex:0 0 auto}
+
+/* ---------- 6. 桌面：右上折叠工具行 ---------- */
+.tbar{position:absolute;top:16px;right:16px;z-index:20;display:flex;flex-direction:column;gap:6px;align-items:flex-end}
+.trow{display:flex;align-items:center;gap:6px}
+.trow-opts{display:none;align-items:center;gap:6px}
+.trow.is-open .trow-opts{display:flex}
+/* 键盘可达：焦点进入本行时同样展开，否则滑块永远无法被 Tab 到 */
+.trow:focus-within .trow-opts{display:flex}
+.trow-trig{width:36px;height:36px}
+
+/*
+ * 工具栏里的「当前启用」用图标着色表达，不用实底蓝块
+ *
+ * 实底蓝在右下角那一列已经表示「该面板正在打开」，
+ * 右上角再复用同一套语义会让人分不清两处按钮的区别。
+ */
+.tbar .ibtn.is-on{background:var(--paper);border-color:var(--rule-2);color:var(--accent)}
+.tbar .ibtn.is-on:hover:not(:disabled){color:var(--accent)}
+
+/* 地形夸张滑块（浮出在图层行左侧） */
+.tslider{
+  display:flex;align-items:center;gap:8px;
+  height:36px;padding:0 10px;
+  border:1px solid var(--rule-2);border-radius:var(--r-ctl);background:var(--paper);
+}
+.tslider.is-off{opacity:.42}
+.tslider input[type=range]:disabled{cursor:not-allowed}
+.tslider svg{width:14px;height:14px;stroke-width:1.6;color:var(--ink-3)}
+.tslider input[type=range]{width:96px;accent-color:var(--accent);height:18px}
+.tslider output{font-family:var(--mono);font-size:12px;color:var(--ink-2);min-width:34px;text-align:right;font-variant-numeric:tabular-nums}
+
+/* ---------- 7. 面板通用（桌面卡片 / 移动抽屉共用） ---------- */
+.pn{
+  background:var(--paper);
+  border:1px solid var(--rule-2);
+  border-radius:var(--r-panel);
+  color:var(--ink);
+  display:flex;flex-direction:column;
+  overflow:hidden;
+}
+.pn-head{display:flex;align-items:flex-start;gap:12px;padding:14px 16px 12px}
+.pn-head-main{flex:1;min-width:0}
+.pn-title{margin:0;font-size:15px;font-weight:600;letter-spacing:.01em;line-height:1.3}
+.pn-meta{margin:3px 0 0;font-size:12px;color:var(--ink-3);line-height:1.4}
+.pn-head-acts{display:flex;gap:4px;flex:0 0 auto}
+.pn-rule{height:1px;background:var(--rule);flex:0 0 auto}
+.pn-body{padding:14px 16px 16px;overflow:auto;display:flex;flex-direction:column;gap:14px}
+.pn-body::-webkit-scrollbar{width:6px}
+.pn-body::-webkit-scrollbar-thumb{background:var(--rule-2);border-radius:3px}
+
+/* 分区 */
+.sec{display:flex;flex-direction:column;gap:8px}
+.sec-label{
+  display:flex;align-items:center;gap:8px;
+  font-size:11.5px;font-weight:600;letter-spacing:.06em;color:var(--ink-3);
+}
+.sec-label::after{content:"";flex:1;height:1px;background:var(--rule)}
+
+/* 输入 */
+.field{
+  width:100%;height:36px;padding:0 10px;
+  font-family:var(--font);font-size:14px;color:var(--ink);
+  background:var(--paper-2);border:1px solid var(--rule);border-radius:var(--r-ctl);
+}
+.field::placeholder{color:var(--ink-3)}
+.field:focus{outline:none;border-color:var(--accent);background:var(--paper)}
+.field-row{display:flex;gap:8px}
+.field-row .field{flex:1;min-width:0}
+
+/* 按钮 */
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  height:34px;padding:0 12px;
+  font-size:13px;border:1px solid var(--rule-2);border-radius:var(--r-ctl);
+  background:var(--paper);color:var(--ink);cursor:pointer;white-space:nowrap;
+  transition:background .14s ease,border-color .14s ease,color .14s ease;
+}
+.btn:hover:not(:disabled){background:var(--paper-2)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn svg{width:14px;height:14px;stroke-width:1.6}
+.btn--primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn--primary:hover:not(:disabled){background:var(--accent-2);border-color:var(--accent-2)}
+.btn--block{width:100%}
+.btn--lg{height:38px}
+.btn.is-busy svg{animation:spin .9s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* 页签（下划线式） */
+.tabs{display:flex;gap:0;border-bottom:1px solid var(--rule);flex:0 0 auto}
+.tabs button{
+  border:0;background:transparent;padding:10px 2px;margin-right:20px;
+  font-size:13.5px;color:var(--ink-3);cursor:pointer;position:relative;
+}
+.tabs button:hover{color:var(--ink-2)}
+.tabs button[aria-selected="true"]{color:var(--ink);font-weight:600}
+.tabs button[aria-selected="true"]::after{
+  content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;background:var(--accent);
+}
+
+/* 列表 */
+.list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.list > li{border-bottom:1px solid var(--rule)}
+.list > li:last-child{border-bottom:0}
+.row{
+  width:100%;display:flex;align-items:center;gap:10px;
+  padding:9px 0;background:transparent;border:0;cursor:pointer;text-align:left;
+}
+.row:hover .row-title{color:var(--accent)}
+.row-main{flex:1;min-width:0;text-align:left;background:transparent;border:0;cursor:pointer;padding:0;display:block}
+.row-title{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:500;color:var(--ink);line-height:1.35}
+.row-title .sub{font-weight:400;color:var(--ink-3);font-size:12.5px}
+.row-meta{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--ink-3);margin-top:2px;line-height:1.4;flex-wrap:wrap}
+.row-meta .sep{opacity:.5}
+.row.is-on{position:relative}
+.row.is-on::before{content:"";position:absolute;left:-10px;top:8px;bottom:8px;width:2px;background:var(--accent);border-radius:1px}
+.badge{
+  font-size:11px;line-height:1;padding:3px 6px;border-radius:3px;
+  background:var(--accent-tint);color:var(--accent);font-weight:600;flex:0 0 auto;
+}
+
+/* 提示 / 错误 / 空态 */
+.hint{font-size:12px;color:var(--ink-3);line-height:1.5;margin:0}
+.err{
+  font-size:12.5px;color:var(--danger);line-height:1.5;margin:0;
+  padding:8px 0;border-top:1px solid var(--danger-tint);border-bottom:1px solid var(--danger-tint);
+  background:var(--danger-tint);padding-left:8px;border-left:2px solid var(--danger);
+}
+.empty{font-size:13px;color:var(--ink-3);margin:0;display:flex;align-items:center;gap:8px}
+.empty::before{content:"";width:14px;height:1px;background:var(--rule-2);flex:0 0 auto}
+.busy{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--ink-3)}
+.busy svg{width:12px;height:12px;stroke-width:1.8;animation:spin .9s linear infinite}
+
+/* ---------- 8. 桌面：面板位置 ---------- */
+.device--desktop .pn{
+  position:absolute;left:16px;top:16px;width:352px;
+  max-height:calc(100% - 32px);z-index:25;
+  display:none;
+}
+.device--desktop .pn.is-on{display:flex}
+
+/* ---------- 9. 桌面：左下 / 右下 ---------- */
+.corner-bl{position:absolute;left:16px;bottom:16px;z-index:20;display:flex;flex-direction:column;align-items:flex-start;gap:10px}
+.scale{display:flex;flex-direction:column;gap:3px;align-items:flex-start}
+.scale-val{font-family:var(--mono);font-size:11px;color:var(--ink-2);font-variant-numeric:tabular-nums}
+.scale-bar{height:7px;border-left:1px solid var(--ink-2);border-right:1px solid var(--ink-2);border-bottom:1px solid var(--ink-2);width:64px}
+.corner-br{position:absolute;right:16px;bottom:16px;z-index:20;display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+
+/* ---------- 9.5 「全部功能」弹层（桌面右下 / 移动端底部，同一个元素两种定位） ---------- */
+.all-pop{
+  position:absolute;z-index:42;display:none;flex-direction:column;
+  background:var(--paper);border:1px solid var(--rule-2);border-radius:var(--r-panel);
+  overflow:hidden;
+}
+.all-pop.is-on{display:flex}
+.all-pop-head{display:flex;align-items:baseline;gap:8px;padding:11px 14px 9px;border-bottom:1px solid var(--rule-2)}
+.all-pop-head b{font-size:13px;font-weight:600;letter-spacing:.02em}
+.all-pop-head span{margin-left:auto;font-family:var(--mono);font-size:10.5px;color:var(--ink-3);letter-spacing:.04em}
+.all-pop-body{overflow-y:auto;overscroll-behavior:contain;padding:4px 8px 8px}
+.all-group{padding:7px 6px 8px}
+.all-group + .all-group{border-top:1px solid var(--rule)}
+.all-group h4{margin:0 0 3px;font-size:10.5px;font-weight:600;letter-spacing:.12em;color:var(--ink-3)}
+.all-grid{display:grid;grid-template-columns:1fr 1fr}
+.all-item{
+  display:flex;align-items:center;gap:8px;min-width:0;
+  padding:9px 8px;border:0;border-radius:var(--r-ctl);background:transparent;
+  color:var(--ink);font-size:13px;text-align:left;cursor:pointer;
+  transition:background .14s ease,color .14s ease;
+}
+.all-item:hover{background:var(--paper-2)}
+.all-item svg{width:17px;height:17px;stroke-width:1.6;color:var(--ink-3);flex:0 0 auto;transition:color .14s ease}
+.all-item .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.all-item[aria-pressed="true"]{color:var(--accent);background:var(--accent-tint)}
+.all-item[aria-pressed="true"] svg{color:var(--accent)}
+/* 规划中：不可点，靠灰度与标签区分，不用色块 */
+.all-item--plan{color:var(--ink-3);cursor:default}
+.all-item--plan:hover{background:transparent}
+.all-item--plan b{
+  margin-left:auto;flex:0 0 auto;font-weight:400;font-size:9.5px;letter-spacing:.08em;
+  padding:1px 3px;border:1px solid var(--rule-2);border-radius:2px;color:var(--ink-3);
+}
+.device--desktop .all-pop{right:16px;bottom:100px;width:346px;max-height:calc(100% - 116px)}
+.device--mobile .all-pop{
+  left:0;right:0;bottom:var(--tabbar-h);border-bottom:0;
+  border-radius:12px 12px 0 0;max-height:calc(100% - var(--tabbar-h) - 88px);
+}
+.all-pop .m-grab{display:none}
+.device--mobile .all-pop .m-grab{display:flex}
+
+/* 定位反馈：纸底 + 发丝线，不用深色块 */
+.toast{
+  position:absolute;right:16px;bottom:100px;z-index:46;
+  max-width:260px;padding:8px 11px;
+  background:var(--paper);border:1px solid var(--rule-2);border-left:2px solid var(--accent);
+  border-radius:var(--r-ctl);color:var(--ink-2);font-size:12.5px;line-height:1.4;
+}
+.device--mobile .toast{left:12px;right:12px;bottom:calc(var(--tabbar-h) + 12px);max-width:none}
+
+/* ---------- 10. 移动端 ---------- */
+.device--mobile .frame{--tabbar-h:64px}
+.device--mobile .ibtn{width:40px;height:40px}
+.device--mobile .ibtn svg{width:18px;height:18px}
+
+.m-sheet{
+  position:absolute;left:0;right:0;bottom:var(--tabbar-h);z-index:40;
+  display:none;flex-direction:column;
+  max-height:calc(100% - var(--tabbar-h) - 88px);
+  background:var(--paper);
+  border-top:1px solid var(--rule-2);
+  border-radius:12px 12px 0 0;
+  overflow:hidden;
+}
+.m-sheet.is-on{display:flex}
+.m-grab{padding:9px 0 4px;display:flex;justify-content:center;flex:0 0 auto;touch-action:none}
+.m-grab span{width:36px;height:4px;border-radius:2px;background:var(--rule-2)}
+.m-sheet .pn-head{padding:6px 16px 12px}
+.m-sheet .pn{border:0;border-radius:0;background:transparent;max-height:none;display:flex;flex:1;min-height:0}
+.m-sheet .pn-body{padding:0 16px 16px}
+
+/* 底部工具栏：三格 —— 视图 / 定位到当前 / 全部。
+   功能再多也不加格：新功能全部收进「全部」，底栏宽度永不增长。 */
+.tabbar{
+  position:absolute;left:0;right:0;bottom:0;z-index:35;
+  display:grid;grid-template-columns:repeat(3,1fr);
+  height:var(--tabbar-h);align-items:start;
+  background:var(--paper);border-top:1px solid var(--rule-2);
+  padding-bottom:14px;
+}
+.tabbar button{
+  border:0;background:transparent;cursor:pointer;
+  padding:8px 2px 6px;display:flex;flex-direction:column;align-items:center;gap:3px;
+  color:var(--ink-3);font-size:10.5px;position:relative;
+}
+.tabbar button svg{width:19px;height:19px;stroke-width:1.6}
+.tabbar button[aria-pressed="true"]{color:var(--accent)}
+.tabbar button[aria-pressed="true"]::before{
+  content:"";position:absolute;top:0;left:50%;transform:translateX(-50%);
+  width:22px;height:2px;background:var(--accent);border-radius:0 0 2px 2px;
+}
+.m-home{position:absolute;bottom:6px;left:50%;transform:translateX(-50%);width:120px;height:4px;border-radius:2px;background:var(--ink-3);opacity:.35;z-index:50}
+
+/* 移动端视图抽屉 */
+.m-views{display:flex;flex-direction:column;gap:0}
+.m-views .vrow{padding:12px 0;border-bottom:1px solid var(--rule)}
+.m-views .vrow:last-child{border-bottom:0}
+.m-views .vlabel{font-size:11.5px;font-weight:600;letter-spacing:.06em;color:var(--ink-3);margin-bottom:8px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{
+  display:inline-flex;align-items:center;gap:5px;
+  height:32px;padding:0 11px;font-size:13px;
+  border:1px solid var(--rule-2);border-radius:var(--r-ctl);
+  background:var(--paper);color:var(--ink-2);cursor:pointer;
+}
+.chip svg{width:14px;height:14px;stroke-width:1.6}
+.chip[aria-pressed="true"]{border-color:var(--accent);color:var(--accent);background:var(--accent-tint);font-weight:600}
+.switchrow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:7px 0}
+.switchrow span{font-size:13.5px}
+.tgl{width:38px;height:22px;border-radius:11px;border:1px solid var(--rule-2);background:var(--paper-2);position:relative;cursor:pointer;flex:0 0 auto}
+.tgl::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:var(--ink-3);transition:transform .16s ease,background .16s ease}
+.tgl[aria-pressed="true"]{background:var(--accent-tint);border-color:var(--accent)}
+.tgl[aria-pressed="true"]::after{transform:translateX(16px);background:var(--accent)}
+
+/* ---------- 11. 面板内的天气卡 / 摘要 ---------- */
+.wcard{border:1px solid var(--rule);border-radius:var(--r-ctl);padding:12px 13px;background:var(--paper-2)}
+.wcard-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
+.wcity{font-size:14px;font-weight:600;display:inline-flex;align-items:center;gap:6px;background:transparent;border:0;cursor:pointer;padding:0;color:var(--ink)}
+.wcity svg{width:13px;height:13px;stroke-width:1.7;color:var(--ink-3)}
+.wprov{font-weight:400;color:var(--ink-3);font-size:12px}
+.wnow{display:flex;align-items:baseline;gap:12px;margin-bottom:10px}
+.wtemp{font-family:var(--mono);font-size:30px;font-weight:500;line-height:1;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.wtemp span{font-size:14px;color:var(--ink-3);margin-left:1px}
+.wdesc{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--ink-2)}
+.wdesc svg{width:18px;height:18px;stroke-width:1.6}
+.wmetrics{display:grid;grid-template-columns:1fr 1fr;gap:7px 16px;padding-top:10px;border-top:1px solid var(--rule)}
+.wmetric{display:flex;justify-content:space-between;font-size:12px;gap:8px}
+.wmetric dt{color:var(--ink-3)}
+.wmetric dd{margin:0;font-family:var(--mono);font-variant-numeric:tabular-nums;color:var(--ink-2)}
+.wforecast{list-style:none;margin:10px 0 0;padding:8px 0 0;border-top:1px solid var(--rule);display:flex;flex-direction:column;gap:6px}
+.wforecast li{display:flex;align-items:center;gap:10px;font-size:12.5px;color:var(--ink-2)}
+.wforecast .d{font-family:var(--mono);color:var(--ink-3);min-width:42px}
+.wforecast svg{width:14px;height:14px;stroke-width:1.6;color:var(--ink-3)}
+.wforecast .t{margin-left:auto;font-family:var(--mono);font-variant-numeric:tabular-nums;color:var(--ink-3)}
+
+.sumline{
+  display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+  font-size:12.5px;color:var(--ink-2);
+  padding-bottom:10px;border-bottom:1px solid var(--rule);
+}
+.sumline b{font-weight:600;color:var(--ink)}
+
+/* ---------- 12. 提示气泡（地图） ---------- */
+.pop{
+  position:absolute;z-index:22;transform:translate(-50%,-100%);
+  background:var(--paper);border:1px solid var(--rule-2);border-radius:var(--r-ctl);
+  padding:7px 10px;min-width:150px;
+}
+.pop b{display:block;font-size:13px;font-weight:600}
+.pop span{display:block;font-size:11.5px;color:var(--ink-3);margin-top:2px}
+
+/* ---------- 13. 减少动效 ---------- */
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{animation-duration:.01ms !important;transition-duration:.01ms !important}
+}
+</style>
+</head>
+<body>
+
+<!-- ============ 原型外壳 ============ -->
+<div class="proto-bar">
+  <div class="proto-brand">我的地图 · UI 原型<small>纸感极简 / 测绘图册</small></div>
+
+  <div class="proto-group"><span>视图</span>
+    <div class="proto-seg" id="seg-device">
+      <button type="button" data-device="desktop" aria-pressed="true">桌面</button>
+      <button type="button" data-device="mobile" aria-pressed="false">手机</button>
+    </div>
+  </div>
+
+  <div class="proto-group"><span>主题</span>
+    <div class="proto-seg" id="seg-theme">
+      <button type="button" data-theme="light" aria-pressed="true">浅色</button>
+      <button type="button" data-theme="dark" aria-pressed="false">深色</button>
+    </div>
+  </div>
+
+  <div class="proto-group"><span>底图</span>
+    <div class="proto-seg" id="seg-basemap">
+      <button type="button" data-basemap="paper" aria-pressed="true">纸感</button>
+      <button type="button" data-basemap="imagery" aria-pressed="false">影像</button>
+    </div>
+  </div>
+
+  <div class="proto-note">右上四行悬停展开 · 右下「全部功能」收拢所有入口 · 切到手机看三格底栏与抽屉</div>
+</div>
+
+<div class="proto-stage">
+
+  <!-- ============ 桌面 ============ -->
+  <section class="device device--desktop is-on" data-device="desktop">
+    <div class="frame" id="frame-desktop">
+      <div class="map" data-map>
+        <svg viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <defs>
+            <linearGradient id="terrFade" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#fff" stop-opacity=".55"/>
+              <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+            </linearGradient>
+            <linearGradient id="hill" x1="0.1" y1="0" x2="0.75" y2="1">
+              <stop offset="0" stop-color="#ffffff" stop-opacity=".5"/>
+              <stop offset="0.5" stop-color="#ffffff" stop-opacity="0"/>
+              <stop offset="1" stop-color="#2f3d22" stop-opacity=".2"/>
+            </linearGradient>
+          </defs>
+          <rect width="1200" height="800" fill="var(--map-land)"/>
+          <!-- 陆块 / 海 -->
+          <path d="M1200 0 L905 0 C868 120 930 214 876 318 C826 414 886 512 846 612 C816 688 872 752 842 800 L1200 800 Z" fill="var(--map-water)"/>
+          <!-- 地形晕渲带 -->
+          <path d="M640 96 C850 62 1010 152 1104 292 C1176 400 1148 566 1020 646 C872 738 686 704 620 574 C556 448 534 178 640 96 Z" fill="var(--map-band1)"/>
+          <path d="M762 206 C900 186 1012 268 1032 392 C1046 486 958 570 862 560 C764 550 706 452 726 346 C738 276 726 214 762 206 Z" fill="var(--map-band2)"/>
+          <path d="M858 316 C938 314 992 366 982 428 C972 490 902 520 852 490 C800 458 800 324 858 316 Z" fill="var(--map-band3)"/>
+          <path d="M212 604 C312 570 404 596 436 668 C462 728 400 780 320 776 C240 772 168 668 212 604 Z" fill="var(--map-band1)"/>
+          <path d="M262 640 C322 618 380 640 392 682 C402 720 358 744 308 738 C258 732 226 654 262 640 Z" fill="var(--map-band2)"/>
+          <!-- 等高线 -->
+          <g fill="none" stroke="var(--map-contour)" stroke-width="1.1" stroke-linecap="round">
+            <path d="M700 150 C862 120 982 200 1052 300 C1112 385 1082 500 992 570"/>
+            <path d="M728 198 C860 176 952 248 976 338"/>
+            <path d="M768 248 C850 232 916 284 936 350"/>
+            <path d="M658 252 C780 200 902 242 962 330 C1012 406 980 500 910 546"/>
+            <path d="M618 352 C700 300 802 322 852 392"/>
+            <path d="M250 638 C332 614 396 640 416 692"/>
+            <path d="M276 668 C330 650 372 668 384 696"/>
+          </g>
+          <!-- 山体晕渲 -->
+          <path d="M640 96 C850 62 1010 152 1104 292 C1176 400 1148 566 1020 646 C872 738 686 704 620 574 C556 448 534 178 640 96 Z" fill="url(#hill)"/>
+          <path d="M212 604 C312 570 404 596 436 668 C462 728 400 780 320 776 C240 772 168 668 212 604 Z" fill="url(#hill)"/>
+          <!-- 经纬网 -->
+          <g stroke="var(--map-grat)" stroke-width="1">
+            <path d="M0 100 H1200 M0 200 H1200 M0 300 H1200 M0 400 H1200 M0 500 H1200 M0 600 H1200 M0 700 H1200"/>
+            <path d="M100 0 V800 M200 0 V800 M300 0 V800 M400 0 V800 M500 0 V800 M600 0 V800 M700 0 V800 M800 0 V800 M900 0 V800 M1000 0 V800 M1100 0 V800"/>
+          </g>
+          <!-- 河流 -->
+          <path d="M300 96 C356 190 330 268 396 330 C462 392 452 470 540 512 C628 554 700 546 792 596" fill="none" stroke="var(--map-water)" stroke-width="5" stroke-linecap="round" opacity=".85"/>
+          <path d="M300 96 C356 190 330 268 396 330 C462 392 452 470 540 512 C628 554 700 546 792 596" fill="none" stroke="var(--map-band3)" stroke-width="1.2" opacity=".7"/>
+          <!-- 注记 -->
+          <g class="map-label">
+            <text x="700" y="380">太 行 山 脉</text>
+            <text x="828" y="404" style="font-size:10px">燕 山</text>
+            <text x="430" y="250">华 北 平 原</text>
+            <text x="240" y="690">黄 土 高 原</text>
+            <text x="1020" y="200" class="map-label--sea">黄  海</text>
+            <text x="1058" y="560" class="map-label--sea">东  海</text>
+            <text x="906" y="118" style="font-size:10px">渤 海</text>
+          </g>
+          <!-- 标注 -->
+          <g id="mk-desktop"></g>
+        </svg>
+      </div>
+
+      <!-- 右上折叠工具行 -->
+      <div class="tbar" id="tbar-desktop"></div>
+
+      <!-- 左上面板 -->
+      <div class="pn" id="pn-desktop"></div>
+
+      <!-- 左下：比例尺 + 版权 -->
+      <div class="corner-bl">
+        <div class="scale">
+          <span class="scale-val">50 km</span>
+          <span class="scale-bar"></span>
+        </div>
+        <button type="button" class="ibtn ibtn--sm" aria-label="展开版权信息" title="版权信息">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+        </button>
+      </div>
+
+      <!-- 右下：全部功能 + 定位 -->
+      <div class="corner-br">
+        <button type="button" class="ibtn" data-all-trig aria-label="全部功能" title="全部功能" aria-pressed="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1l0 -4"/><path d="M4 15a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1l0 -4"/><path d="M14 15a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1l0 -4"/><path d="M14 7l6 0"/><path d="M17 4l0 6"/></svg>
+        </button>
+        <button type="button" class="ibtn" data-locate aria-label="定位到当前位置" title="定位到当前位置">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 12a3 3 0 1 0 6 0a3 3 0 0 0 -6 0"/><path d="M4 12a8 8 0 1 0 16 0a8 8 0 0 0 -16 0"/><path d="M12 2l0 2"/><path d="M12 20l0 2"/><path d="M20 12l2 0"/><path d="M2 12l2 0"/></svg>
+        </button>
+      </div>
+
+      <!-- 全部功能弹层（桌面从右下按钮上方展开） -->
+      <div class="all-pop" id="all-pop-desktop"></div>
+    </div>
+    <p class="device-cap">桌面 · 1440×900 比例 · 右上四行折叠工具条 + 左侧图例页 + 右下「全部功能 / 定位」</p>
+  </section>
+
+  <!-- ============ 手机 ============ -->
+  <section class="device device--mobile" data-device="mobile">
+    <div class="frame" id="frame-mobile">
+      <div class="map" data-map>
+        <svg viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <defs>
+            <linearGradient id="hill" x1="0.1" y1="0" x2="0.75" y2="1">
+              <stop offset="0" stop-color="#ffffff" stop-opacity=".5"/>
+              <stop offset="0.5" stop-color="#ffffff" stop-opacity="0"/>
+              <stop offset="1" stop-color="#2f3d22" stop-opacity=".2"/>
+            </linearGradient>
+          </defs>
+          <rect width="1200" height="800" fill="var(--map-land)"/>
+          <path d="M1200 0 L905 0 C868 120 930 214 876 318 C826 414 886 512 846 612 C816 688 872 752 842 800 L1200 800 Z" fill="var(--map-water)"/>
+          <path d="M640 96 C850 62 1010 152 1104 292 C1176 400 1148 566 1020 646 C872 738 686 704 620 574 C556 448 534 178 640 96 Z" fill="var(--map-band1)"/>
+          <path d="M762 206 C900 186 1012 268 1032 392 C1046 486 958 570 862 560 C764 550 706 452 726 346 C738 276 726 214 762 206 Z" fill="var(--map-band2)"/>
+          <path d="M858 316 C938 314 992 366 982 428 C972 490 902 520 852 490 C800 458 800 324 858 316 Z" fill="var(--map-band3)"/>
+          <path d="M212 604 C312 570 404 596 436 668 C462 728 400 780 320 776 C240 772 168 668 212 604 Z" fill="var(--map-band1)"/>
+          <path d="M262 640 C322 618 380 640 392 682 C402 720 358 744 308 738 C258 732 226 654 262 640 Z" fill="var(--map-band2)"/>
+          <!-- 等高线 -->
+          <g fill="none" stroke="var(--map-contour)" stroke-width="1.1" stroke-linecap="round">
+            <path d="M700 150 C862 120 982 200 1052 300 C1112 385 1082 500 992 570"/>
+            <path d="M728 198 C860 176 952 248 976 338"/>
+            <path d="M768 248 C850 232 916 284 936 350"/>
+            <path d="M658 252 C780 200 902 242 962 330 C1012 406 980 500 910 546"/>
+            <path d="M618 352 C700 300 802 322 852 392"/>
+            <path d="M250 638 C332 614 396 640 416 692"/>
+            <path d="M276 668 C330 650 372 668 384 696"/>
+          </g>
+          <!-- 山体晕渲 -->
+          <path d="M640 96 C850 62 1010 152 1104 292 C1176 400 1148 566 1020 646 C872 738 686 704 620 574 C556 448 534 178 640 96 Z" fill="url(#hill)"/>
+          <path d="M212 604 C312 570 404 596 436 668 C462 728 400 780 320 776 C240 772 168 668 212 604 Z" fill="url(#hill)"/>
+          <g stroke="var(--map-grat)" stroke-width="1">
+            <path d="M0 100 H1200 M0 200 H1200 M0 300 H1200 M0 400 H1200 M0 500 H1200 M0 600 H1200 M0 700 H1200"/>
+            <path d="M100 0 V800 M200 0 V800 M300 0 V800 M400 0 V800 M500 0 V800 M600 0 V800 M700 0 V800 M800 0 V800 M900 0 V800 M1000 0 V800 M1100 0 V800"/>
+          </g>
+          <path d="M300 96 C356 190 330 268 396 330 C462 392 452 470 540 512 C628 554 700 546 792 596" fill="none" stroke="var(--map-water)" stroke-width="5" stroke-linecap="round" opacity=".85"/>
+          <g class="map-label">
+            <text x="700" y="380">太 行 山 脉</text>
+            <text x="430" y="250">华 北 平 原</text>
+            <text x="1020" y="200" class="map-label--sea">黄  海</text>
+            <text x="1058" y="560" class="map-label--sea">东  海</text>
+          </g>
+          <g id="mk-mobile"></g>
+        </svg>
+      </div>
+
+      <!-- 底部抽屉 -->
+      <div class="m-sheet" id="sheet-mobile"></div>
+
+      <!-- 全部功能弹层（移动端从底栏向上展开） -->
+      <div class="all-pop" id="all-pop-mobile"></div>
+
+      <!-- 底部工具栏 3 格：视图 / 定位到当前 / 全部 -->
+      <div class="tabbar" id="tabbar-mobile"></div>
+      <div class="m-home"></div>
+    </div>
+    <p class="device-cap">手机 · 390×844 · 底部工具栏 3 格（视图 / 定位 / 全部）+ 底部抽屉</p>
+  </section>
+
+</div>
+
+<script>
+/* ============================================================
+   图标（Tabler Icons v3.58.0 路径，内联 currentColor）
+   与应用代码 lib/icons.tsx 一一对应
+   ============================================================ */
+const I = {
+  /* —— 投影 —— */
+  square:'<path d="M5 3a2 2 0 0 0 -2 2"/><path d="M19 3a2 2 0 0 1 2 2"/><path d="M21 19a2 2 0 0 1 -2 2"/><path d="M5 21a2 2 0 0 1 -2 -2"/><path d="M9 3h1"/><path d="M9 21h1"/><path d="M14 3h1"/><path d="M14 21h1"/><path d="M3 9v1"/><path d="M21 9v1"/><path d="M3 14v1"/><path d="M21 14v1"/>',
+  diamond:'<path d="M6.141 4.163l12 1.714a1 1 0 0 1 .859 .99v10.266a1 1 0 0 1 -.859 .99l-12 1.714a1 1 0 0 1 -1.141 -.99v-13.694a1 1 0 0 1 1.141 -.99"/>',
+  cube3dSphere:'<path d="M6 17.6l-2 -1.1v-2.5"/><path d="M4 10v-2.5l2 -1.1"/><path d="M10 4.1l2 -1.1l2 1.1"/><path d="M18 6.4l2 1.1v2.5"/><path d="M20 14v2.5l-2 1.12"/><path d="M14 19.9l-2 1.1l-2 -1.1"/><path d="M12 12l2 -1.1"/><path d="M18 8.6l2 -1.1"/><path d="M12 12l0 2.5"/><path d="M12 18.5l0 2.5"/><path d="M12 12l-2 -1.12"/><path d="M6 8.6l-2 -1.1"/>',
+  /* —— 底图 —— */
+  satellite:'<path d="M3.707 6.293l2.586 -2.586a1 1 0 0 1 1.414 0l5.586 5.586a1 1 0 0 1 0 1.414l-2.586 2.586a1 1 0 0 1 -1.414 0l-5.586 -5.586a1 1 0 0 1 0 -1.414"/><path d="M6 10l-3 3l3 3l3 -3"/><path d="M10 6l3 -3l3 3l-3 3"/><path d="M12 12l1.5 1.5"/><path d="M14.5 17a2.5 2.5 0 0 0 2.5 -2.5"/><path d="M15 21a6 6 0 0 0 6 -6"/>',
+  map:'<path d="M12 18.5l-3 -1.5l-6 3v-13l6 -3l6 3l6 -3v7.5"/><path d="M9 4v13"/><path d="M15 7v5.5"/><path d="M21.121 20.121a3 3 0 1 0 -4.242 0c.418 .419 1.125 1.045 2.121 1.879c1.051 -.89 1.759 -1.516 2.121 -1.879"/><path d="M19 18v.01"/>',
+  mountain:'<path d="M3 20h18l-6.921 -14.612a2.3 2.3 0 0 0 -4.158 0l-6.921 14.612"/><path d="M7.5 11l2 2.5l2.5 -2.5l2 3l2.5 -2"/>',
+  world:'<path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0"/><path d="M3.6 9h16.8"/><path d="M3.6 15h16.8"/><path d="M11.5 3a17 17 0 0 0 0 18"/><path d="M12.5 3a17 17 0 0 1 0 18"/>',
+  /* —— 图层 —— */
+  milestone:'<path d="M13.446 2.6l7.955 7.954a2.045 2.045 0 0 1 0 2.892l-7.955 7.955a2.045 2.045 0 0 1 -2.892 0l-7.955 -7.955a2.045 2.045 0 0 1 0 -2.892l7.955 -7.955a2.045 2.045 0 0 1 2.892 0"/><path d="M9 14v-2c0 -.59 .414 -1 1 -1h5"/><path d="M13 9l2 2l-2 2"/>',
+  mountainFilled:'<path d="M6.18 10.95l2.54 3.175l.084 .093a1 1 0 0 0 1.403 -.01l1.637 -1.638l1.324 1.985a1 1 0 0 0 1.457 .226l3.632 -2.906l3.647 7.697a1 1 0 0 1 -.904 1.428h-18a1 1 0 0 1 -.904 -1.428zm5.82 -7.878a3.3 3.3 0 0 1 2.983 1.888l2.394 5.057l-3.15 2.52l-1.395 -2.092l-.075 -.099a1 1 0 0 0 -1.464 -.053l-1.711 1.709l-1.301 -1.627l-1.151 -1.435l1.888 -3.98a3.3 3.3 0 0 1 2.982 -1.888"/>',
+  moveV:'<path d="M8 7l4 -4l4 4"/><path d="M8 17l4 4l4 -4"/><path d="M12 3l0 18"/>',
+  /* —— 天气 —— */
+  sun:'<path d="M8 12a4 4 0 1 0 8 0a4 4 0 1 0 -8 0"/><path d="M3 12h1m8 -9v1m8 8h1m-9 8v1m-6.4 -15.4l.7 .7m12.1 -.7l-.7 .7m0 11.4l.7 .7m-12.1 -.7l-.7 .7"/>',
+  /* 晴间少云：Tabler 无此合成图标，云由 IconCloud 等比缩放 0.76 平移而来，与 lib/icons.tsx 同源 */
+  cloudSun:'<path d="M5.8 3.2a2.4 2.4 0 1 0 0 4.8a2.4 2.4 0 0 0 0 -4.8"/><path d="M5.8 1v1.2M1.4 5.6h1.2M2.6 2.4l.85.85M8.2 2.4l-.85 .85"/><path d="M10.66 17.98C8.7 17.98 7.12 16.45 7.12 14.57C7.12 12.69 8.7 11.17 10.66 11.17C10.96 9.83 12.02 8.73 13.45 8.3C14.88 7.86 16.46 8.15 17.59 9.06C18.72 9.96 19.23 11.34 18.93 12.68h.75C21.14 12.68 22.32 13.87 22.32 15.33C22.32 16.8 21.14 17.98 19.69 17.98h-9.03"/>',
+  cloud:'<path d="M6.657 18c-2.572 0 -4.657 -2.007 -4.657 -4.483c0 -2.475 2.085 -4.482 4.657 -4.482c.393 -1.762 1.794 -3.2 3.675 -3.773c1.88 -.572 3.956 -.193 5.444 1c1.488 1.19 2.162 3.007 1.77 4.769h.99c1.913 0 3.464 1.56 3.464 3.486c0 1.927 -1.551 3.487 -3.465 3.487h-11.878"/>',
+  cloudFilled:'<path d="M10.04 4.305c2.195 -.667 4.615 -.224 6.36 1.176c1.386 1.108 2.188 2.686 2.252 4.34l.003 .212l.091 .003c2.3 .107 4.143 1.961 4.25 4.27l.004 .211c0 2.407 -1.885 4.372 -4.255 4.482l-.21 .005h-11.878l-.222 -.008c-2.94 -.11 -5.317 -2.399 -5.43 -5.263l-.005 -.216c0 -2.747 2.08 -5.01 4.784 -5.417l.114 -.016l.07 -.181c.663 -1.62 2.056 -2.906 3.829 -3.518l.244 -.08z"/>',
+  fog:'<path d="M7 16a4.6 4.4 0 0 1 0 -9a5 4.5 0 0 1 11 2h1a3.5 3.5 0 0 1 0 7h-12"/><path d="M5 20l14 0"/>',
+  rain:'<path d="M7 18a4.6 4.4 0 0 1 0 -9a5 4.5 0 0 1 11 2h1a3.5 3.5 0 0 1 0 7"/><path d="M11 13v2m0 3v2m4 -5v2m0 3v2"/>',
+  snow:'<path d="M7 18a4.6 4.4 0 0 1 0 -9a5 4.5 0 0 1 11 2h1a3.5 3.5 0 0 1 0 7"/><path d="M11 15v.01m0 3v.01m0 3v.01m4 -4v.01m0 3v.01"/>',
+  storm:'<path d="M7 18a4.6 4.4 0 0 1 0 -9a5 4.5 0 0 1 11 2h1a3.5 3.5 0 0 1 0 7h-1"/><path d="M13 14l-2 4l3 0l-2 4"/>',
+  snowflake:'<path d="M10 4l2 1l2 -1"/><path d="M12 2v6.5l3 1.72"/><path d="M17.928 6.268l.134 2.232l1.866 1.232"/><path d="M20.66 7l-5.629 3.25l.01 3.458"/><path d="M19.928 14.268l-1.866 1.232l-.134 2.232"/><path d="M20.66 17l-5.629 -3.25l-2.99 1.738"/><path d="M14 20l-2 -1l-2 1"/><path d="M12 22v-6.5l-3 -1.72"/><path d="M6.072 17.732l-.134 -2.232l-1.866 -1.232"/><path d="M3.34 17l5.629 -3.25l-.01 -3.458"/><path d="M4.072 9.732l1.866 -1.232l.134 -2.232"/><path d="M3.34 7l5.629 3.25l2.99 -1.738"/>',
+  /* —— 面板入口 —— */
+  mapSearch:'<path d="M11 18l-2 -1l-6 3v-13l6 -3l6 3l6 -3v7.5"/><path d="M9 4v13"/><path d="M15 7v5"/><path d="M15 18a3 3 0 1 0 6 0a3 3 0 1 0 -6 0"/><path d="M20.2 20.2l1.8 1.8"/>',
+  drone:'<path d="M10 10h4v4h-4l0 -4"/><path d="M10 10l-3.5 -3.5"/><path d="M9.96 6a3.5 3.5 0 1 0 -3.96 3.96"/><path d="M14 10l3.5 -3.5"/><path d="M18 9.96a3.5 3.5 0 1 0 -3.96 -3.96"/><path d="M14 14l3.5 3.5"/><path d="M14.04 18a3.5 3.5 0 1 0 3.96 -3.96"/><path d="M10 14l-3.5 3.5"/><path d="M6 14.04a3.5 3.5 0 1 0 3.96 3.96"/>',
+  whirl:'<path d="M14 12a2 2 0 1 0 -4 0a2 2 0 0 0 4 0"/><path d="M12 21c-3.314 0 -6 -2.462 -6 -5.5s2.686 -5.5 6 -5.5"/><path d="M21 12c0 3.314 -2.462 6 -5.5 6s-5.5 -2.686 -5.5 -6"/><path d="M12 14c3.314 0 6 -2.462 6 -5.5s-2.686 -5.5 -6 -5.5"/><path d="M14 12c0 -3.314 -2.462 -6 -5.5 -6s-5.5 2.686 -5.5 6"/>',
+  radar:'<path d="M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/><path d="M15.51 15.56a5 5 0 1 0 -3.51 1.44"/><path d="M18.832 17.86a9 9 0 1 0 -6.832 3.14"/><path d="M12 12v9"/>',
+  stack2:'<path d="M12 4l-8 4l8 4l8 -4l-8 -4"/><path d="M4 12l8 4l8 -4"/><path d="M4 16l8 4l8 -4"/>',
+  /* —— 通用动作 —— */
+  locate:'<path d="M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0"/><path d="M4 12a8 8 0 1 0 16 0a8 8 0 1 0 -16 0"/><path d="M12 2l0 2"/><path d="M12 20l0 2"/><path d="M20 12l2 0"/><path d="M2 12l2 0"/>',
+  x:'<path d="M18 6l-12 12"/><path d="M6 6l12 12"/>',
+  search:'<path d="M3 10a7 7 0 1 0 14 0a7 7 0 1 0 -14 0"/><path d="M21 21l-6 -6"/>',
+  mapPinPlus:'<path d="M9 11a3 3 0 1 0 6 0a3 3 0 0 0 -6 0"/><path d="M12.794 21.322a2 2 0 0 1 -2.207 -.422l-4.244 -4.243a8 8 0 1 1 13.59 -4.616"/><path d="M16 19h6"/><path d="M19 16v6"/>',
+  trash:'<path d="M4 7l16 0"/><path d="M10 11l0 6"/><path d="M14 11l0 6"/><path d="M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2 -2l1 -12"/><path d="M9 7v-3a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v3"/>',
+  refresh:'<path d="M20 11a8.1 8.1 0 0 0 -15.5 -2m-.5 -4v4h4"/><path d="M4 13a8.1 8.1 0 0 0 15.5 2m.5 4v-4h-4"/>',
+
+  /* —— 全部功能宫格 —— */
+  apps:'<path d="M4 5a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1l0 -4"/><path d="M4 15a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1l0 -4"/><path d="M14 15a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1l0 -4"/><path d="M14 7l6 0"/><path d="M17 4l0 6"/>',
+  plane:'<path d="M16 10h4a2 2 0 0 1 0 4h-4l-4 7h-3l2 -7h-4l-2 2h-3l2 -4l-2 -4h3l2 2h4l-2 -7h3l4 7"/>',
+  alert:'<path d="M12 9v4"/><path d="M10.363 3.591l-8.106 13.534a1.914 1.914 0 0 0 1.636 2.871h16.214a1.914 1.914 0 0 0 1.636 -2.87l-8.106 -13.536a1.914 1.914 0 0 0 -3.274 0"/><path d="M12 16h.01"/>',
+  wind:'<path d="M5 8h8.5a2.5 2.5 0 1 0 -2.34 -3.24"/><path d="M3 12h15.5a2.5 2.5 0 1 1 -2.34 3.24"/><path d="M4 16h5.5a2.5 2.5 0 1 1 -2.34 3.24"/>',
+  activity:'<path d="M3 12h4l3 8l4 -16l3 8h4"/>',
+  pin:'<path d="M9 11a3 3 0 1 0 6 0a3 3 0 0 0 -6 0"/><path d="M17.657 16.657l-4.243 4.243a2 2 0 0 1 -2.827 0l-4.244 -4.243a8 8 0 1 1 11.314 0"/>',
+};
+const svg = (p, cls='') => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
+const ico = p => svg(p);
+
+/* ============================================================
+   面板内容
+   ============================================================ */
+const HEAD = (title, meta, acts) => `
+  <div class="pn-head">
+    <div class="pn-head-main">
+      <h2 class="pn-title">${title}</h2>
+      ${meta ? `<p class="pn-meta">${meta}</p>` : ''}
+    </div>
+    <div class="pn-head-acts">${acts || ''}</div>
+  </div>
+  <div class="pn-rule"></div>`;
+
+const actBtn = (icon, label, cls='') =>
+  `<button type="button" class="ibtn ${cls}" aria-label="${label}" title="${label}">${ico(icon)}</button>`;
+
+const ACT_CLOSE  = actBtn(I.x, '关闭面板', 'ibtn--ghost');
+const ACT_REFRESH = actBtn(I.refresh, '刷新');
+const ACT_CLEAR  = actBtn(I.trash, '清除');
+
+const rowItem = ({title, sub, meta, dot, badge, on}) => `
+  <li>
+    <button type="button" class="row${on ? ' is-on' : ''}">
+      <span class="row-main">
+        <span class="row-title">${title}${sub ? ` <span class="sub">${sub}</span>` : ''}${badge ? ` <span class="badge">${badge}</span>` : ''}</span>
+        ${meta ? `<span class="row-meta">${dot ? `<i class="dot" style="--c:${dot}"></i>` : ''}${meta}</span>` : ''}
+      </span>
+    </button>
+  </li>`;
+
+/* --- 面板 1：天地图服务 --- */
+function panelServices(tab){
+  let body = '';
+  if (tab === 'search'){
+    body = `
+      <div class="sec">
+        <p class="hint">搜索服务 v2.0 + 地理编码：输入地名或地址，结果在地图上标注</p>
+        <div class="field-row">
+          <input class="field" type="search" placeholder="国家博物馆 / 上海市浦东新区" />
+          <button type="button" class="btn btn--primary">${ico(I.search)}搜索</button>
+        </div>
+      </div>
+      <div class="sec">
+        <div class="sec-label">搜索结果</div>
+        <div class="sumline"><b>3</b> 条结果<span>点击可定位</span></div>
+        <ul class="list">
+          ${rowItem({title:'中国国家博物馆', sub:'东城区', meta:'北京市东城区东长安街 16 号'})}
+          ${rowItem({title:'国家博物馆（古宫西苑）', sub:'西城区', meta:'北京市西城区文津街 1 号'})}
+          ${rowItem({title:'中国国家博物馆地下停车场', sub:'东城区', meta:'北京市东城区东长安街 16 号'})}
+        </ul>
+      </div>`;
+  } else {
+    body = `
+      <div class="sec">
+        <p class="hint">行政区划服务：查询省 / 市轮廓并在地图上绘制</p>
+        <div class="field-row">
+          <input class="field" type="search" placeholder="浙江省 / 西安市" />
+          <button type="button" class="btn btn--primary">${ico(I.search)}查询</button>
+        </div>
+      </div>
+      <div class="sec">
+        <div class="sec-label">已加载</div>
+        <div class="sumline"><b>浙江省</b><span>轮廓已绘制</span></div>
+      </div>`;
+  }
+  return {
+    head: HEAD('天地图服务', '搜索 · 行政区划', ACT_CLEAR + ACT_CLOSE),
+    tabs: `<nav class="tabs" role="tablist">
+        <button type="button" role="tab" data-tab="search"  aria-selected="${tab==='search'}">搜索</button>
+        <button type="button" role="tab" data-tab="admin"  aria-selected="${tab==='admin'}">行政区划</button>
+      </nav>`,
+    body
+  };
+}
+
+/* --- 面板 2：城市天气 --- */
+function panelWeather(){
+  const card = (city, prov, temp, icon, desc, metrics, fc) => `
+    <article class="wcard">
+      <div class="wcard-head">
+        <button type="button" class="wcity" title="在地图上定位">${ico(I.mapPinPlus)}${city}${prov ? `<span class="wprov">${prov}</span>` : ''}</button>
+        <button type="button" class="ibtn ibtn--ghost" aria-label="移除${city}" title="移除${city}">${ico(I.trash)}</button>
+      </div>
+      <div class="wnow">
+        <span class="wtemp">${temp}<span>°C</span></span>
+        <span class="wdesc">${ico(icon)}${desc}</span>
+      </div>
+      <dl class="wmetrics">
+        ${metrics.map(m => `<div class="wmetric"><dt>${m[0]}</dt><dd>${m[1]}</dd></div>`).join('')}
+      </dl>
+      <ul class="wforecast">
+        ${fc.map(f => `<li><span class="d">${f[0]}</span>${ico(f[3])}<span class="t">${f[1]} ~ ${f[2]}</span></li>`).join('')}
+      </ul>
+    </article>`;
+
+  return {
+    head: HEAD('城市天气', '3 个城市 · 数据 10 分钟前更新', ACT_REFRESH + ACT_CLOSE),
+    body: `
+      <div class="sec">
+        <div class="sec-label">检索</div>
+        <input class="field" type="search" placeholder="北京市 / Beijing" />
+        <p class="hint">支持中文名与拼音，最多缓存 5 个城市（保存在本机浏览器）</p>
+      </div>
+      <div class="sec">
+        <div class="sec-label">已添加城市</div>
+        <div class="list" style="gap:10px;display:flex;flex-direction:column">
+          ${card('北京','北京','23',I.cloudSun,'晴间少云',[['体感','21°C'],['湿度','58%'],['风','东北 3 级'],['气压','1013 hPa']],[['12/16','14°','21°',I.sun],['12/17','12°','19°',I.cloud],['12/18','11°','18°',I.cloudFilled]])}
+          ${card('上海','上海','26',I.rain,'小雨',[['体感','27°C'],['湿度','62%'],['风','东南 2 级'],['气压','1016 hPa']],[['12/16','22°','28°',I.storm],['12/17','23°','27°',I.fog],['12/18','21°','25°',I.rain]])}
+          ${card('哈尔滨','黑龙江','-9',I.snow,'中雪',[['体感','-14°C'],['湿度','71%'],['风','西北 4 级'],['气压','1021 hPa']],[['12/16','-12°','-6°',I.snowflake],['12/17','-14°','-8°',I.cloud],['12/18','-11°','-4°',I.cloudSun]])}
+        </div>
+      </div>`
+  };
+}
+
+/* --- 面板 3：台风路径 --- */
+function panelTyphoon(){
+  return {
+    head: HEAD('台风路径', '中国气象局台风网 · 点击查看路径', ACT_CLEAR + ACT_REFRESH + ACT_CLOSE),
+    body: `
+      <div class="sec">
+        <div class="sumline">
+          <span><i class="dot" style="--c:#e879f9"></i> 最强强度 <b>超强台风</b></span>
+          <span>路径 <b>12</b> 个观测点</span>
+        </div>
+        <ul class="list">
+          ${rowItem({title:'2611 麦德姆', sub:'', meta:'超强台风 · 12-14 08:00', dot:'#e879f9', badge:'进行中', on:true})}
+          ${rowItem({title:'2610 海鸥', meta:'强台风 · 12-09 20:00', dot:'#fb7185'})}
+          ${rowItem({title:'2609 洛坦', meta:'强热带风暴 · 12-05 14:00', dot:'#fbbf24'})}
+          ${rowItem({title:'2608 环高', meta:'热带风暴 · 11-28 08:00', dot:'#4ade80'})}
+        </ul>
+      </div>`
+  };
+}
+
+/* --- 面板 4：限飞区查询 --- */
+function panelNfz(){
+  return {
+    head: HEAD('限飞区查询', '大疆 FlySafe · 仅检索中国大陆', ACT_CLEAR + ACT_REFRESH + ACT_CLOSE),
+    body: `
+      <div class="sec">
+        <p class="hint">按当前地图视野查询，缩小地图可以看到更多细节。</p>
+        <div class="field-row">
+          <button type="button" class="btn btn--primary">${ico(I.radar)}查询当前视野</button>
+          <button type="button" class="btn">${ico(I.locate)}按当前位置</button>
+        </div>
+      </div>
+      <div class="sec">
+        <div class="sumline"><b>12</b> 个限飞区<span>按等级排序</span></div>
+        <ul class="list">
+          ${rowItem({title:'北京首都国际机场禁飞区', meta:'禁飞区 · 机场 · 长期', dot:'#de4329'})}
+          ${rowItem({title:'大兴国际机场限制飞行区', meta:'管制限制区 · 机场 · 限高 300 m', dot:'#37c4db'})}
+          ${rowItem({title:'南苑机场空域', meta:'警告区 · 机场 · 2026-01-01 起长期', dot:'#ffcc00'})}
+          ${rowItem({title:'京西石化特别限高区', meta:'特殊限高区 · 石化企业 · 限高 150 m', dot:'#377a26'})}
+          ${rowItem({title:'中央电视塔重点场所', meta:'加强警告区 · 重点场所 · 限高 200 m', dot:'#ee8815'})}
+        </ul>
+      </div>`
+  };
+}
+
+/* --- 移动端「视图」抽屉 --- */
+function panelViews(){
+  return {
+    head: HEAD('地图视图', '投影 · 底图 · 标注 · 地形', ACT_CLOSE),
+    body: `
+      <div class="m-views">
+        <div class="vrow">
+          <div class="vlabel">投影</div>
+          <div class="chips">
+            <button type="button" class="chip" aria-pressed="true">${ico(I.square)}2D</button>
+            <button type="button" class="chip" aria-pressed="false">${ico(I.diamond)}倾斜</button>
+            <button type="button" class="chip" aria-pressed="false">${ico(I.cube3dSphere)}3D 球体</button>
+          </div>
+        </div>
+        <div class="vrow">
+          <div class="vlabel">底图</div>
+          <div class="chips">
+            <button type="button" class="chip" aria-pressed="true">${ico(I.satellite)}卫星影像</button>
+            <button type="button" class="chip" aria-pressed="false">${ico(I.map)}矢量地图</button>
+            <button type="button" class="chip" aria-pressed="false">${ico(I.mountain)}地形晕染</button>
+            <button type="button" class="chip" aria-pressed="false">${ico(I.cube3dSphere)}Esri 影像</button>
+          </div>
+        </div>
+        <div class="vrow">
+          <div class="vlabel">标注</div>
+          <div class="switchrow"><span>道路标注</span><button type="button" class="tgl" aria-pressed="true" aria-label="道路标注"></button></div>
+        </div>
+        <div class="vrow">
+          <div class="vlabel">地形</div>
+          <div class="switchrow"><span>3D 地形</span><button type="button" class="tgl" aria-pressed="true" aria-label="3D 地形"></button></div>
+          <div class="switchrow" style="display:block">
+            <span style="display:block;margin-bottom:6px">地形夸张 <b style="font-family:var(--mono)">3.0×</b></span>
+            <div class="tslider" style="width:100%">
+              ${ico(I.moveV)}
+              <input type="range" min="1" max="10" step="0.1" value="3" style="flex:1" aria-label="地形夸张倍率" />
+            </div>
+          </div>
+        </div>
+      </div>`
+  };
+}
+
+/* 面板构建器：入口的图标与名称统一在 FEATURES 表里，这里只管怎么画 */
+const PANELS = {
+  services: () => panelServices(state.tab),
+  weather:  () => panelWeather(),
+  typhoon:  () => panelTyphoon(),
+  nfz:      () => panelNfz(),
+  views:    () => panelViews(),
+};
+
+/* ============================================================
+   状态与渲染
+   ============================================================ */
+const state = { device:'desktop', theme:'light', basemap:'paper', panel:null, all:false, tab:'search' };
+
+function renderPanel(host, kind){
+  if (!kind){ host.classList.remove('is-on'); host.innerHTML=''; return; }
+  const p = PANELS[kind]();
+  host.classList.add('is-on');
+  host.innerHTML =
+    p.head +
+    (p.tabs ? `<div class="pn-body" style="padding-top:0;gap:0">${p.tabs}</div>` : '') +
+    `<div class="pn-body"${p.tabs ? ' style="padding-top:14px"' : ''}>${p.body}</div>`;
+  host.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => {
+    state.tab = b.dataset.tab; renderPanel(host, kind);
+  }));
+}
+
+/* --- 桌面右上折叠工具行 --- */
+function buildToolbar(host){
+  const rows = [
+    {
+      label:'投影模式', trig:I.square, trigLabel:'2D 墨卡托', trigOn:true,
+      opts:[
+        {icon:I.square,   label:'2D 墨卡托', on:true},
+        {icon:I.diamond,  label:'倾斜 2.5D'},
+        {icon:I.cube3dSphere,    label:'3D 球体'},
+      ]
+    },
+    {
+      label:'底图', trig:I.satellite, trigLabel:'卫星影像', trigOn:true,
+      opts:[
+        {icon:I.satellite, label:'卫星影像', on:true},
+        {icon:I.map,       label:'矢量地图'},
+        {icon:I.mountain,  label:'地形晕染'},
+        {icon:I.world,     label:'Esri 影像'},
+      ]
+    },
+    {
+      /* 单开关行：触发按钮本身就是开关，点一下直接开关，不展开 */
+      label:'道路标注', trig:I.milestone, trigLabel:'道路标注（天地图 cia / cva 注记）',
+      toggle:true, on:true, trigOn:true,
+    },
+    {
+      /* 3D 地形与它的夸张滑块挨在一起：滑块紧贴触发按钮左侧 */
+      label:'3D 地形', trig:I.mountainFilled, trigLabel:'3D 地形（栅格 DEM 高程）',
+      toggle:true, on:true, trigOn:true,
+      extra:`<div class="tslider">${ico(I.moveV)}<input type="range" min="1" max="10" step="0.1" value="3" aria-label="地形夸张倍率" /><output>3.0×</output></div>`,
+    },
+  ];
+  host.innerHTML = rows.map(r => `
+    <div class="trow" role="group" aria-label="${r.label}">
+      <div class="trow-opts">
+        ${(r.opts || []).map(o => `<button type="button" class="ibtn${o.on ? ' is-on' : ''}" title="${o.label}" aria-label="${o.label}" aria-pressed="${!!o.on}">${ico(o.icon)}</button>`).join('')}
+        ${r.extra || ''}
+      </div>
+      <button type="button" class="ibtn trow-trig${r.trigOn ? ' is-on' : ''}" title="${r.trigLabel}" aria-label="${r.trigLabel}" ${r.toggle ? 'aria-pressed="true"' : 'aria-expanded="false"'}>
+        ${ico(r.trig)}
+      </button>
+    </div>`).join('');
+
+  const hoverCapable = window.matchMedia('(hover: hover)').matches;
+  host.querySelectorAll('.trow').forEach(row => {
+    const trig = row.querySelector('.trow-trig');
+    const isToggle = trig.getAttribute('aria-pressed') !== null;
+    const slider = row.querySelector('.tslider input[type=range]');
+    const open = () => { row.classList.add('is-open'); trig.setAttribute('aria-expanded','true'); };
+    const close = () => { row.classList.remove('is-open'); trig.setAttribute('aria-expanded','false'); };
+
+    if (hoverCapable){
+      row.addEventListener('mouseenter', open);
+      row.addEventListener('mouseleave', close);
+    }
+
+    trig.addEventListener('click', () => {
+      if (isToggle){
+        const next = trig.getAttribute('aria-pressed') !== 'true';
+        trig.setAttribute('aria-pressed', String(next));
+        trig.classList.toggle('is-on', next);
+        // 地形关了就没有可拉伸的对象，滑块一并置灰
+        if (slider) slider.disabled = !next;
+        row.querySelector('.tslider')?.classList.toggle('is-off', !next);
+        return;
+      }
+      if (!hoverCapable) row.classList.contains('is-open') ? close() : open();
+    });
+
+    row.querySelectorAll('.trow-opts .ibtn').forEach(b => b.addEventListener('click', () => {
+      if (!hoverCapable) close();
+    }));
+  });
+  host.querySelectorAll('.tslider input[type=range]').forEach(r => {
+    r.addEventListener('input', () => {
+      const out = r.parentElement.querySelector('output');
+      if (out) out.textContent = Number(r.value).toFixed(1) + '×';
+    });
+  });
+}
+
+/* ============================================================
+   「全部功能」登记表 —— 域 → 成员
+   底栏只留三格，新功能全部挂到这张表上：
+   桌面和移动共用它渲染宫格，加一个功能 = 加一行，不改布局。
+   标了 `panel` 的是已实现项（点开面板），其余标「规划」。
+   ============================================================ */
+const FEATURES = [
+  { title:'地图', items:[
+    { name:'地点搜索',      icon:I.mapSearch,  panel:'services', tab:'search' },
+    { name:'行政区划',      icon:I.pin,        panel:'services', tab:'admin' },
+  ]},
+  { title:'气象', items:[
+    { name:'台风路径',      icon:I.whirl,      panel:'typhoon' },
+    { name:'灾害预警信号',  icon:I.alert },
+    { name:'雷达回波拼图',  icon:I.radar },
+  ]},
+  { title:'航空', items:[
+    { name:'限飞区查询',    icon:I.drone,      panel:'nfz' },
+    { name:'实时航班态势',  icon:I.plane },
+  ]},
+  { title:'环境', items:[
+    { name:'城市天气',      icon:I.cloudSun,   panel:'weather' },
+    { name:'空气质量 AQI',  icon:I.wind },
+  ]},
+  { title:'地学', items:[
+    { name:'地震目录',      icon:I.activity },
+  ]},
+];
+
+/* --- 右下 / 底部的「全部功能」弹层（两个外壳各一份，共用 state.all） --- */
+function buildAllPop(host){
+  const total = FEATURES.reduce((n, g) => n + g.items.length, 0);
+  host.innerHTML = `
+    <div class="m-grab"><span></span></div>
+    <div class="all-pop-head"><b>全部功能</b><span>${total} 项</span></div>
+    <div class="all-pop-body">
+      ${FEATURES.map(g => `
+        <section class="all-group">
+          <h4>${g.title}</h4>
+          <div class="all-grid">
+            ${g.items.map(it => it.panel
+              ? `<button type="button" class="all-item" data-panel="${it.panel}"${it.tab ? ` data-tab="${it.tab}"` : ''} title="${it.name}" aria-pressed="false">${ico(it.icon)}<span class="nm">${it.name}</span></button>`
+              : `<div class="all-item all-item--plan" title="${it.name}（规划中）">${ico(it.icon)}<span class="nm">${it.name}</span><b>规划</b></div>`
+            ).join('')}
+          </div>
+        </section>`).join('')}
+    </div>`;
+  host.querySelectorAll('.all-item[data-panel]').forEach(b => b.addEventListener('click', () => {
+    if (b.dataset.tab) state.tab = b.dataset.tab;
+    state.panel = b.dataset.panel;
+    state.all = false;
+    syncPanel(); syncAll();
+  }));
+}
+
+/* --- 移动端底部栏：三格 —— 视图 / 定位到当前 / 全部 --- */
+function buildTabbar(host){
+  host.innerHTML = `
+    <button type="button" data-panel="views" aria-pressed="false" aria-label="地图视图">${ico(I.stack2)}<span>视图</span></button>
+    <button type="button" data-locate aria-label="定位到当前位置">${ico(I.locate)}<span>定位</span></button>
+    <button type="button" data-all-trig aria-pressed="false" aria-label="全部功能">${ico(I.apps)}<span>全部</span></button>`;
+  host.querySelectorAll('[data-panel]').forEach(b => b.addEventListener('click', () => {
+    const k = b.dataset.panel;
+    state.panel = (state.panel === k) ? null : k;
+    state.all = false;
+    syncPanel(); syncAll();
+  }));
+  host.querySelector('[data-locate]').addEventListener('click', () => toast('已定位到当前位置'));
+  host.querySelector('[data-all-trig]').addEventListener('click', toggleAll);
+}
+
+/* --- 全部功能：开合 --- */
+function toggleAll(){
+  state.all = !state.all;
+  // 弹层与面板互斥：移动端两者停在同一处，先收掉面板才看得到宫格
+  if (state.all) state.panel = null;
+  syncPanel(); syncAll();
+}
+
+function syncAll(){
+  document.querySelectorAll('.all-pop').forEach(el => el.classList.toggle('is-on', state.all));
+  document.querySelectorAll('[data-all-trig]').forEach(b => {
+    b.setAttribute('aria-pressed', String(state.all));
+    b.classList.toggle('is-on', state.all);
+  });
+}
+
+/* --- 轻提示（定位等一次性动作的反馈） --- */
+function toast(msg){
+  document.querySelectorAll('.toast').forEach(t => t.remove());
+  const frame = document.getElementById(state.device === 'mobile' ? 'frame-mobile' : 'frame-desktop');
+  if (!frame) return;
+  const el = document.createElement('div');
+  el.className = 'toast';
+  el.setAttribute('role', 'status');
+  el.textContent = msg;
+  frame.appendChild(el);
+  setTimeout(() => el.remove(), 2400);
+}
+
+/* --- 地图标记 --- */
+function renderMarkers(kind, host){
+  const S = 'stroke="var(--ink)" stroke-width="1.5"';
+  const label = (x,y,t) => `<text class="mk-label" x="${x}" y="${y}">${t}</text>`;
+  let inner = '';
+  if (kind === 'services'){
+    inner = `
+      <g>
+        <circle cx="742" cy="392" r="7" fill="var(--accent)" stroke="#fff" stroke-width="2"/>
+        <path d="M742 399 L742 418" stroke="var(--accent)" stroke-width="2"/>
+        ${label(752, 388, '中国国家博物馆')}
+      </g>
+      <circle cx="672" cy="356" r="5" fill="var(--accent)" stroke="#fff" stroke-width="2"/>
+      <circle cx="812" cy="430" r="5" fill="var(--accent)" stroke="#fff" stroke-width="2"/>`;
+  } else if (kind === 'services' || kind === 'route'){
+    inner = `
+      <path d="M672 356 C730 330 790 372 836 404" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linecap="round"/>
+      <circle cx="672" cy="356" r="6" fill="#fff" ${S}/><circle cx="836" cy="404" r="6" fill="var(--accent)" ${S}/>`;
+  } else if (kind === 'typhoon'){
+    const pts = [[980,180],[930,230],[902,282],[874,330],[846,368],[826,404],[812,438],[806,470]];
+    const cols = ['#4ade80','#4ade80','#fbbf24','#fb923c','#f87171','#f87171','#e879f9','#e879f9'];
+    inner = pts.slice(0,-1).map((p,i) =>
+      `<path d="M${p[0]} ${p[1]} L${pts[i+1][0]} ${pts[i+1][1]}" stroke="${cols[i]}" stroke-width="4" stroke-linecap="round" fill="none"/>`).join('')
+      + pts.map((p,i) => `<circle cx="${p[0]}" cy="${p[1]}" r="${i===pts.length-1?7:5}" fill="${cols[i]}" stroke="#fff" stroke-width="2"/>`).join('')
+      + label(818, 162, '超强台风');
+  } else if (kind === 'nfz'){
+    inner = `
+      <path d="M700 330 L790 330 L790 420 L700 420 Z" fill="#de4329" fill-opacity=".22" stroke="#de4329" stroke-width="2" stroke-dasharray="7 5"/>
+      <path d="M830 250 L900 250 L900 320 L830 320 Z" fill="#37c4db" fill-opacity=".22" stroke="#37c4db" stroke-width="2" stroke-dasharray="7 5"/>
+      ${label(704, 322, '首都机场禁飞区')}`;
+  } else if (kind === 'weather'){
+    inner = `<circle cx="742" cy="392" r="7" fill="var(--accent)" stroke="#fff" stroke-width="2"/>`;
+  }
+  host.innerHTML = inner;
+}
+
+/* --- 同步所有面板 --- */
+function syncPanel(){
+  const pnD = document.getElementById('pn-desktop');
+  const shM = document.getElementById('sheet-mobile');
+
+  renderPanel(pnD, state.device === 'desktop' ? state.panel : null);
+
+  if (state.device === 'mobile'){
+    if (!state.panel){ shM.classList.remove('is-on'); shM.innerHTML=''; }
+    else {
+      shM.classList.add('is-on');
+      const p = PANELS[state.panel]();
+      shM.innerHTML = `<div class="m-grab"><span></span></div><div class="pn">${p.head}${p.tabs?`<div class="pn-body" style="padding-top:0;gap:0">${p.tabs}</div>`:''}<div class="pn-body" style="${p.tabs?'padding-top:14px':''}">${p.body}</div></div>`;
+      shM.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => {
+        state.tab = b.dataset.tab; syncPanel();
+      }));
+    }
+  }
+  // 按钮选中态
+  document.querySelectorAll('[data-panel]').forEach(b => {
+    const on = b.dataset.panel === state.panel;
+    b.setAttribute('aria-pressed', String(on));
+    b.classList.toggle('is-on', on);
+  });
+  renderMarkers(state.panel, document.getElementById('mk-desktop'));
+  renderMarkers(state.panel, document.getElementById('mk-mobile'));
+}
+
+/* --- 外壳切换 --- */
+function bindSeg(id, key, after){
+  const seg = document.getElementById(id);
+  seg.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+    seg.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed','false'));
+    b.setAttribute('aria-pressed','true');
+    state[key] = b.dataset[key];
+    if (after) after();
+  }));
+}
+bindSeg('seg-device','device', () => {
+  document.querySelectorAll('.device').forEach(d => d.classList.toggle('is-on', d.dataset.device === state.device));
+  syncPanel(); syncAll();
+});
+const MAP_PALETTE = {
+  paper: {
+    light: {'--map-land':'#e9ece2','--map-band1':'#dde2d2','--map-band2':'#cfd6c1','--map-band3':'#bec7ac','--map-water':'#c4d7e3','--map-grat':'rgba(21,23,27,.09)','--map-contour':'rgba(21,23,27,.13)','--map-label':'rgba(21,23,27,.45)'},
+    dark:  {'--map-land':'#1b1e22','--map-band1':'#262b30','--map-band2':'#2f363c','--map-band3':'#394148','--map-water':'#1b262c','--map-grat':'rgba(255,255,255,.06)','--map-contour':'rgba(255,255,255,.10)','--map-label':'rgba(255,255,255,.36)'}
+  },
+  imagery: {
+    light: {'--map-land':'#1e262b','--map-band1':'#28323a','--map-band2':'#313d46','--map-band3':'#3b4852','--map-water':'#16202a','--map-grat':'rgba(255,255,255,.05)','--map-contour':'rgba(255,255,255,.09)','--map-label':'rgba(255,255,255,.34)'},
+    dark:  {'--map-land':'#12181c','--map-band1':'#1b242b','--map-band2':'#222d35','--map-band3':'#2a363f','--map-water':'#0e161b','--map-grat':'rgba(255,255,255,.05)','--map-contour':'rgba(255,255,255,.08)','--map-label':'rgba(255,255,255,.34)'}
+  }
+};
+function applyMapPalette(){
+  const set = MAP_PALETTE[state.basemap][state.theme];
+  for (const k in set) document.documentElement.style.setProperty(k, set[k]);
+}
+bindSeg('seg-theme','theme', () => { document.documentElement.dataset.theme = state.theme; applyMapPalette(); });
+bindSeg('seg-basemap','basemap', () => {
+  document.documentElement.dataset.basemap = state.basemap;
+  applyMapPalette();
+});
+
+/* --- 启动 --- */
+buildToolbar(document.getElementById('tbar-desktop'));
+buildAllPop(document.getElementById('all-pop-desktop'));
+buildAllPop(document.getElementById('all-pop-mobile'));
+buildTabbar(document.getElementById('tabbar-mobile'));
+/* 桌面：全部功能 / 定位两枚按钮（定位只演示反馈，不接真实地理接口） */
+document.querySelectorAll('.corner-br [data-all-trig]').forEach(b => b.addEventListener('click', toggleAll));
+document.querySelectorAll('.corner-br [data-locate]').forEach(b => b.addEventListener('click', () => toast('已定位到当前位置')));
+applyMapPalette();
+syncPanel();
+syncAll();
+</script>
+</body>
+</html>

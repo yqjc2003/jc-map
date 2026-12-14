@@ -4,7 +4,7 @@
  * 版权信息开关（左下角 ⓘ）
  *
  * 天地图要求必须展示版权声明，但一整条版权栏会占掉左下角很大一块地方，
- * 所以默认只留一枚 ⓘ 圆钮，需要时点开查看完整版权。
+ * 所以默认只留一枚 30×30 的 ⓘ 按钮，需要时点开查看完整版权。
  *
  * 为什么不用 MapLibre 自带的 AttributionControl：
  * 它的 compact 模式用 `<details>` + class 切换两套状态互相配合，
@@ -13,16 +13,18 @@
  * - 点击 ⓘ 展开版权全文
  * - 再次点击 ⓘ（或点展开后的 ×）收起
  *
- * 位置：与比例尺一起挂在 .map-bottom-left 容器里（见 map-bottom-left.tsx），
+ * 位置：与比例尺一起挂在 `.map-bottom-left` 容器里（见 map-bottom-left.tsx），
  * 比例尺在上、ⓘ 在下。
  *
  * 展开方向：版权面板绝对定位浮在 ⓘ **右侧**（样式见 globals.css）。
  * 如果让它留在文档流里向上撑开，左下角这一列就会变高，
  * 比例尺会被顶得往上跑。
+ *
+ * 视觉按新令牌：`--paper` 底 + 1px `--rule-2` 边 + 4px 圆角，无投影无模糊。
  */
 
 import { useEffect, useState } from "react";
-import { Info, X } from "lucide-react";
+import { IconInfoCircle, IconX } from "@/lib/icons";
 import type { BasemapKind } from "@/lib/map/basemaps";
 
 /** 各底图的版权声明 */
@@ -95,7 +97,7 @@ export function CopyrightToggle({ basemap }: { basemap: BasemapKind }) {
             title="收起版权信息"
             aria-label="收起版权信息"
           >
-            <X size={13} strokeWidth={2} />
+            <IconX size={13} />
           </button>
         </div>
       )}
@@ -108,7 +110,7 @@ export function CopyrightToggle({ basemap }: { basemap: BasemapKind }) {
         aria-label={open ? "收起版权信息" : "展开版权信息"}
         aria-expanded={open}
       >
-        <Info size={16} strokeWidth={1.75} />
+        <IconInfoCircle size={16} />
       </button>
     </div>
   );

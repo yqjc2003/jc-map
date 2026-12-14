@@ -1,44 +1,52 @@
 "use client";
 
 /**
- * 图层开关（地名标注 / 3D 地形 / 地形夸张）
+ * 图层开关（桌面右上角第 3、4 行）
  *
- * - 地名注记：天地图 cia / cva 注记（影像注记 / 矢量注记），
- *   默认开启，且图层永远位于底图（卫星影像 / 矢量地图 / 地形晕染）之上
- * - 3D 地形：栅格 DEM（Terrarium）驱动 MapLibre 的 terrain，
- *   用于替代天地图「三维地形服务」——后者只提供 Cesium 插件接口，
- *   MapLibre 无法直接消费。
- * - 地形夸张：1 ~ 10 倍的垂直拉伸，拖动条挂在展开区里；
+ * 拆成**两行独立开关**，而不是挤在同一行（规范 §5.4）：
+ *
+ * - **道路标注**：天地图 cia / cva 注记（影像注记 / 矢量注记），
+ *   默认开启，且图层永远位于底图之上。它跟地形没有任何关系，单独占一行。
+ * - **3D 地形**：栅格 DEM（Terrarium）驱动 MapLibre 的 terrain，
+ *   用于替代天地图「三维地形服务」——后者只提供 Cesium 插件接口。
+ * - **地形夸张**：1 ~ 10 倍的垂直拉伸，滑块挂在 3D 地形这一行的展开区里，
+ *   **紧贴开关左侧** —— 它是 3D 地形的附属参数，
+ *   挂在行的最左边会让人以为它是另一组控件。
  *   只在 3D 地形开启时可用（没地形就没有可拉伸的对象）。
+ *
+ * 两行都是**单开关行**：触发按钮点一下直接开 / 关，不展开出第二个入口。
+ *
+ * 本组件只管 UI：地形的落地统一由 `TerrainController` 负责，
+ * 这样桌面这行控件与移动端「视图」抽屉里的开关走同一条路径，
+ * 不会出现「哪一端渲染了才生效」。
  *
  * 注记图层的可见性由 BasemapLayers 统一处理（它才知道当前底图是哪种，
  * 注记要跟着底图切换 cia / cva），本组件只负责按钮与状态。
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Box, Tags } from "lucide-react";
+import { useCallback, useMemo, useState } from "react";
+import { IconMountainFilled, IconRoadSign } from "@/lib/icons";
 import { useMap } from "./map-context";
-import { CollapsibleRow, type ToolbarOption } from "./collapsible-row";
+import { CollapsibleRow } from "./collapsible-row";
 import { TerrainExaggerationSlider } from "./terrain-exaggeration-slider";
-import {
-  clampExaggeration,
-  disableTerrain,
-  setTerrainExaggeration,
-} from "@/lib/map/terrain";
+import { hasTiandituKey } from "@/lib/map/basemaps";
+import { clampExaggeration } from "@/lib/map/terrain";
 
 interface LayerSwitchProps {
-  /** 是否开启地名注记 */
+  /** 是否开启道路标注（注记图层） */
   annotation: boolean;
-  /** 切换地名注记 */
+  /** 切换道路标注 */
   onAnnotationChange: (value: boolean) => void;
   /** 是否开启 3D 地形 */
   terrain: boolean;
   /** 切换 3D 地形 */
   onTerrainChange: (value: boolean) => void;
-  /** 地形夸张倍率（1 ~ 10） */
+  /** 地形夸张倍率（1 ~ 10，UI 跟手值） */
   exaggeration: number;
-  /** 调整地形夸张倍率 */
+  /** 调整地形夸张倍率（UI 逐次回调） */
   onExaggerationChange: (value: number) => void;
+  /** 节流后的夸张倍率（真正写进地图） */
+  onExaggerationApply: (value: number) => void;
 }
 
 export function LayerSwitch({
@@ -48,59 +56,11 @@ export function LayerSwitch({
   onTerrainChange,
   exaggeration,
   onExaggerationChange,
+  onExaggerationApply,
 }: LayerSwitchProps) {
-  const { map, ready } = useMap();
+  const { ready } = useMap();
   /** 拖动滑块期间冻结「移开即收起」，松手后恢复 */
   const [pinned, setPinned] = useState(false);
-
-  /**
-   * 真正应用到地图上的倍率
-   *
-   * 和受控的 exaggeration 分开：
-   * - exaggeration 每次拖动都变（UI 跟手，读数和 thumb 才不卡顿）
-   * - applied 只在地图真正该重算时才变 —— 拖动条那边已经按
-   *   TERRAIN_APPLY_INTERVAL 把高频输入合并过了
-   *
-   * 这里用 state 而不是直接调 map，是为了让「应用倍率」也走 React 的
-   * effect 路径：地图晚一步 ready、或 3D 地形刚被重新打开时，
-   * 都能自动把当前倍率补上去，不用在每个入口各写一遍。
-   */
-  const [applied, setApplied] = useState(() => clampExaggeration(exaggeration));
-
-  /** exaggeration 变化时，把它作为「待应用」倍率 */
-  const lastValueRef = useRef(exaggeration);
-  useEffect(() => {
-    if (lastValueRef.current === exaggeration) return;
-    lastValueRef.current = exaggeration;
-    setApplied(clampExaggeration(exaggeration));
-  }, [exaggeration]);
-
-  /**
-   * 应用 3D 地形与夸张倍率
-   *
-   * 由受控属性驱动，而不是只在点击按钮时执行 ——
-   * 这样「默认开启 3D 地形」这种初始状态也能真正作用到地图上，
-   * 拖动滑块改倍率时也走同一条路径（倍率没变的话内部会跳过）。
-   */
-  useEffect(() => {
-    if (!map || !ready) return;
-    try {
-      if (terrain) {
-        setTerrainExaggeration(map, applied);
-      } else {
-        disableTerrain(map);
-      }
-    } catch (err) {
-      console.error("[map] 切换 3D 地形失败:", err);
-    }
-  }, [map, ready, terrain, applied]);
-
-  const handleTerrain = useCallback(
-    (next: boolean) => {
-      onTerrainChange(next);
-    },
-    [onTerrainChange]
-  );
 
   /** 拖动条逐次回调：只更新受控值（UI 跟手） */
   const handleExaggeration = useCallback(
@@ -110,35 +70,8 @@ export function LayerSwitch({
     [onExaggerationChange]
   );
 
-  /** 拖动条节流后回调：这个值才真正写进地图 */
-  const handleApply = useCallback((next: number) => {
-    setApplied(clampExaggeration(next));
-  }, []);
-
   const handleDragStart = useCallback(() => setPinned(true), []);
   const handleDragEnd = useCallback(() => setPinned(false), []);
-
-  const options = useMemo<ToolbarOption[]>(
-    () => [
-      {
-        key: "annotation",
-        icon: <Tags size={16} strokeWidth={1.75} />,
-        label: "地名标注（天地图 cia / cva，始终位于底图之上）",
-        active: annotation,
-        disabled: !ready,
-        onSelect: () => onAnnotationChange(!annotation),
-      },
-      {
-        key: "terrain",
-        icon: <Box size={16} strokeWidth={1.75} />,
-        label: "3D 地形（栅格 DEM 高程）",
-        active: terrain,
-        disabled: !ready,
-        onSelect: () => handleTerrain(!terrain),
-      },
-    ],
-    [annotation, terrain, ready, onAnnotationChange, handleTerrain]
-  );
 
   /**
    * 展开区左侧的滑块
@@ -146,30 +79,47 @@ export function LayerSwitch({
    * 没有开 3D 地形时禁用：夸张倍率没有可拉伸的对象，
    * 让它可拖只会让用户以为改了却没反应。地图还没 ready 时同理。
    */
-  const slider = (
-    <TerrainExaggerationSlider
-      value={exaggeration}
-      onChange={handleExaggeration}
-      onApply={handleApply}
-      onDragStart={handleDragStart}
-      onDragEnd={handleDragEnd}
-      disabled={!ready || !terrain}
-    />
+  const slider = useMemo(
+    () => (
+      <TerrainExaggerationSlider
+        value={exaggeration}
+        onChange={handleExaggeration}
+        onApply={onExaggerationApply}
+        onDragStart={handleDragStart}
+        onDragEnd={handleDragEnd}
+        disabled={!ready || !terrain}
+      />
+    ),
+    [exaggeration, handleExaggeration, onExaggerationApply, handleDragStart, handleDragEnd, ready, terrain]
   );
 
   return (
-    <CollapsibleRow
-      label="图层"
-      /* 收起态固定显示「地名标注」的图标 */
-      triggerIcon={<Tags size={16} strokeWidth={1.75} />}
-      triggerLabel="图层（地名标注 / 3D 地形 / 地形夸张）"
-      /* 地名标注开着时触发按钮高亮 */
-      triggerActive={annotation}
-      /* 3D 地形另外开着时，用小圆点提示本组还有其他项生效 */
-      indicator={terrain}
-      extra={slider}
-      pinOpen={pinned}
-      options={options}
-    />
+    <>
+      {/* 第 3 行：道路标注（独立开关，与地形无关） */}
+      <CollapsibleRow
+        label="道路标注"
+        triggerIcon={<IconRoadSign size={16} />}
+        triggerLabel="道路标注（天地图 cia / cva 注记，始终位于底图之上）"
+        triggerActive={annotation && hasTiandituKey}
+        triggerDisabled={!ready || !hasTiandituKey}
+        toggleOnTrigger
+        onToggle={() => onAnnotationChange(!annotation)}
+      />
+
+      {/* 第 4 行：3D 地形 + 地形夸张滑块（开关与滑块紧挨着） */}
+      <CollapsibleRow
+        label="3D 地形"
+        /* 实心山体：区别于「底图 · 地形晕染」的线稿山体，
+           一个表示实体高程，一个表示平面等高线晕渲 */
+        triggerIcon={<IconMountainFilled size={16} />}
+        triggerLabel="3D 地形（栅格 DEM 高程）"
+        triggerActive={terrain}
+        triggerDisabled={!ready}
+        toggleOnTrigger
+        onToggle={() => onTerrainChange(!terrain)}
+        extra={slider}
+        pinOpen={pinned}
+      />
+    </>
   );
 }

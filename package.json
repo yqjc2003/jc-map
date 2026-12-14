@@ -11,7 +11,7 @@
     "lint": "next lint"
   },
   "dependencies": {
-    "lucide-react": "^1.69.0",
+    "@tabler/icons-react": "^3.58.0",
     "maplibre-gl": "^6.16.0",
     "next": "^15.0.0",
     "react": "^18.3.0",

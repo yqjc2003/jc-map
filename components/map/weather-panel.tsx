@@ -9,17 +9,34 @@
  * - 点击卡片让地图飞到该城市
  *
  * 数据源：open-meteo（见 lib/api/weather.ts），检索走 lib/api/city-search.ts
+ *
+ * **UI 层按新设计稿（doc/ui-design-spec.md）重写**
+ *
+ * 面板外壳交给 `PanelFrame`（标题 + 摘要行 + 操作组统一渲染），
+ * 列表行交给 `ListRow`（两行式统一契约），本文件只负责天气面板自己的内容。
+ *
+ * 三个跟旧版不一样的地方，都是为了对齐规范：
+ *
+ * 1. **摘要行**（规范 §5.1）：计数与数据新鲜度收进头部一行，
+ *    不再在内容区另起摘要块。数据新鲜度取「已加载天气里最新的 fetchedAt」——
+ *    用最新而不是最旧，是因为刷新全部时各城市是串行拉的，
+ *    取最新才不会让刚刷过的城市被最早的那条拖住。
+ * 2. **主按钮「添加」**（规范 §2.2 第 7 条）：旧版只能点建议行，
+ *    键盘用户还得先 Tab 到列表里。现在输入框右侧就是主操作，回车走同一条路径。
+ * 3. **温度不再按温度着色**：新设计稿里 `.wtemp` 是纯 ink 色，
+ *    层级靠字号与等宽数字表达，不靠色块（规范 §3.2 原则 2）。
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Loader2, MapPin, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { IconLoader2, IconMapPin, IconPlus, IconTrash } from "@/lib/icons";
+import { flyToPoint } from "./camera";
 import { useMap } from "./map-context";
 import { PanelFrame } from "./panel-frame";
+import { ListRow } from "./list-row";
 import { searchCities, isSameCity, type CityInfo } from "@/lib/data/china-cities";
 import {
   describeWeather,
   fetchCityWeather,
-  temperatureColor,
   windDirectionText,
   type CityWeather,
 } from "@/lib/api/weather";
@@ -43,6 +60,9 @@ const SEARCH_DEBOUNCE_MS = 550;
 /** 触发在线检索的最少字符数 */
 const MIN_SEARCH_LENGTH = 2;
 
+/** 摘要行里「x 分钟前更新」的刷新间隔（毫秒） */
+const META_TICK_MS = 60_000;
+
 /** 候选城市（本地列表项 + 在线候选，带区县信息） */
 type Suggestion = CityInfo & { district?: string };
 
@@ -53,14 +73,16 @@ interface CityState {
   error?: string;
 }
 
-interface WeatherPanelProps {
+export interface WeatherPanelProps {
   /** 是否展开 */
   open: boolean;
   /** 关闭回调 */
   onClose: () => void;
+  /** 骨架：桌面卡片 / 移动抽屉，由 app/page.tsx 传入 */
+  variant: "card" | "sheet";
 }
 
-export function WeatherPanel({ open, onClose }: WeatherPanelProps) {
+export function WeatherPanel({ open, onClose, variant }: WeatherPanelProps) {
   const { map } = useMap();
 
   const [cities, setCities] = useState<StoredCity[]>([]);
@@ -70,6 +92,15 @@ export function WeatherPanel({ open, onClose }: WeatherPanelProps) {
   const [searching, setSearching] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  /**
+   * 摘要行里的时钟
+   *
+   * 「x 分钟前更新」得自己走，否则面板开着不动就一直是同一个数字。
+   * 初值 0 表示「还没走过点」，渲染时回落到 Date.now()——
+   * 这样首帧（城市列表还是空的）不会用到它，也就不会和 SSR 撞出 hydration 差异。
+   */
+  const [nowTick, setNowTick] = useState(0);
 
   /** 防止重复初始化 */
   const loadedRef = useRef(false);
@@ -101,7 +132,7 @@ export function WeatherPanel({ open, onClose }: WeatherPanelProps) {
   /* ---------------- 初始化：读取本地缓存 ---------------- */
 
   useEffect(() => {
-    if (loadedRef.current) return;
+    if (!open || loadedRef.current) return;
     loadedRef.current = true;
 
     const stored = loadCities();
@@ -120,7 +151,17 @@ export function WeatherPanel({ open, onClose }: WeatherPanelProps) {
         void loadWeather(city);
       }
     }
-  }, [loadWeather]);
+  }, [open, loadWeather]);
+
+  /* ---------------- 摘要行的时钟 ---------------- */
+
+  useEffect(() => {
+    if (!open) return;
+
+    setNowTick(Date.now());
+    const timer = window.setInterval(() => setNowTick(Date.now()), META_TICK_MS);
+    return () => window.clearInterval(timer);
+  }, [open]);
 
   /* ---------------- 检索与添加 ---------------- */
 
@@ -133,7 +174,7 @@ export function WeatherPanel({ open, onClose }: WeatherPanelProps) {
   useEffect(() => {
     const key = keyword.trim();
 
-    if (key.length < MIN_SEARCH_LENGTH) {
+    if (!open || key.length < MIN_SEARCH_LENGTH) {
       setOnlineCandidates([]);
       setSearching(false);
       return;
@@ -142,6 +183,7 @@ export function WeatherPanel({ open, onClose }: WeatherPanelProps) {
     let cancelled = false;
     setSearching(true);
 
+    setOnlineCandidates([]);
     const timer = setTimeout(async () => {
       try {
         const list = await searchCitiesOnline(key);
@@ -158,7 +200,7 @@ export function WeatherPanel({ open, onClose }: WeatherPanelProps) {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [keyword]);
+  }, [open, keyword]);
 
   /** 匹配结果：本地列表 + 在线检索，已添加的城市剔除 */
   const suggestions = useMemo(() => {
@@ -167,11 +209,11 @@ export function WeatherPanel({ open, onClose }: WeatherPanelProps) {
 
     const added = new Set(cities.map((c) => c.id));
     const merged: Suggestion[] = searchCities(key, 8).filter(
-      (city) => !added.has(city.id)
+      (city) => !added.has(city.id) && !cities.some((item) => isSameCity(item, city))
     );
 
     for (const candidate of onlineCandidates) {
-      if (added.has(candidate.id)) continue;
+      if (added.has(candidate.id) || cities.some((city) => isSameCity(city, candidate))) continue;
       // 与本地结果指向同一个地方时不重复展示
       // 坐标接近（同一个点）或者归一化后是同一个名字（「北京」/「北京市」）
       const duplicated = merged.some(
@@ -186,6 +228,13 @@ export function WeatherPanel({ open, onClose }: WeatherPanelProps) {
     return merged.slice(0, 10);
   }, [keyword, cities, onlineCandidates]);
 
+  /** 主按钮可用：有词、有候选、没到上限、不在忙 */
+  const canAdd =
+    keyword.trim().length > 0 &&
+    suggestions.length > 0 &&
+    cities.length < MAX_WEATHER_CITIES &&
+    !busy;
+
   const handleAdd = async (city: CityInfo) => {
     if (cities.length >= MAX_WEATHER_CITIES) {
       setError(`最多只能添加 ${MAX_WEATHER_CITIES} 个城市，请先移除一个`);
@@ -193,18 +242,16 @@ export function WeatherPanel({ open, onClose }: WeatherPanelProps) {
     }
 
     setError(null);
-    setBusy(true);
-
     const next = addCity(city);
     setCities(next);
     setKeyword("");
     setOnlineCandidates([]);
 
     await loadWeather(city);
-    setBusy(false);
   };
 
   const handleRemove = (cityId: string) => {
+    setError(null);
     const next = removeCity(cityId);
     setCities(next);
     setStates((prev) => {
@@ -214,229 +261,238 @@ export function WeatherPanel({ open, onClose }: WeatherPanelProps) {
     });
   };
 
-  /** 点击卡片 → 地图飞到该城市 */
+  /** 点击卡片 → 地图飞到该城市（规范 §7.1：zoom 6.5 / 1200ms） */
   const handleLocate = (city: CityInfo) => {
     if (!map) return;
-    map.flyTo({ center: [city.lon, city.lat], zoom: 6.5, duration: 900 });
+    flyToPoint(map, [city.lon, city.lat], 6.5);
   };
 
   /** 刷新全部 */
   const handleRefresh = async () => {
     setBusy(true);
-    for (const city of cities) {
-      await loadWeather(city);
-    }
+    await Promise.all(cities.map(loadWeather));
     setBusy(false);
+    setNowTick(Date.now());
   };
+
+  /* ---------------- 头部摘要行 ---------------- */
+
+  const meta = useMemo(() => {
+    if (cities.length === 0) return "还没有添加城市";
+
+    // 以最近一次成功更新为准。
+    let latest = 0;
+    for (const city of cities) {
+      const fetchedAt = states[city.id]?.weather?.fetchedAt ?? 0;
+      if (fetchedAt > latest) latest = fetchedAt;
+    }
+
+    const count = cities.length;
+    if (cities.some((city) => states[city.id]?.loading)) return `${count} 个城市 · 正在获取…`;
+    if (cities.some((city) => states[city.id]?.error)) return `${count} 个城市 · 更新失败，请刷新`;
+
+    const now = nowTick || Date.now();
+    // 面板开着不动时也要能走字，所以这里用的是 nowTick 而不是 fetchedAt
+    const minutes = Math.max(0, Math.floor((now - latest) / 60_000));
+
+    return minutes ? `${count} 个城市 · 数据 ${minutes} 分钟前更新` : `${count} 个城市 · 刚刚更新`;
+  }, [cities, states, nowTick]);
 
   if (!open) return null;
 
   return (
     <PanelFrame
-      label="天气"
       title="城市天气"
+      meta={meta}
       onClose={onClose}
-      actions={
-        <button
-          type="button"
-          className="icon-btn"
-          onClick={handleRefresh}
-          disabled={busy || cities.length === 0}
-          title="刷新全部"
-          aria-label="刷新全部"
-        >
-          {busy ? (
-            <Loader2 size={15} strokeWidth={1.75} className="icon-spin" />
-          ) : (
-            <RefreshCw size={15} strokeWidth={1.75} />
-          )}
-        </button>
-      }
+      onRefresh={() => void handleRefresh()}
+      refreshing={busy}
+      refreshDisabled={cities.length === 0 || cities.some((city) => states[city.id]?.loading)}
+      refreshLabel="刷新全部"
+      variant={variant}
     >
-      {error && <div className="service-error">{error}</div>}
+      {error ? <p className="err" role="alert">{error}</p> : null}
 
-      <div className="service-panel-body">
-        <section className="service-section">
-          <p className="service-hint">
-            按城市名检索（支持中文名 / 拼音），最多可缓存{" "}
-            {MAX_WEATHER_CITIES} 个城市（保存在浏览器本地）
+      {/* ---------- 检索 ---------- */}
+      <div className="sec">
+        <div className="sec-label">检索</div>
+
+        <div className="field-row">
+          <input
+            className="field"
+            type="search"
+            value={keyword}
+            disabled={busy}
+            placeholder="北京市 / Beijing"
+            aria-label="检索城市"
+            onChange={(e) => setKeyword(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+              // 回车与主按钮走同一条路径
+              const first = suggestions[0];
+              if (canAdd && first) void handleAdd(first);
+            }}
+          />
+          <button
+            type="button"
+            className="btn btn--primary"
+            disabled={!canAdd}
+            onClick={() => {
+              const first = suggestions[0];
+              if (first) void handleAdd(first);
+            }}
+          >
+            <IconPlus size={14} aria-hidden />
+            添加
+          </button>
+        </div>
+
+        <p className="hint">
+          支持中文名与拼音，最多缓存 {MAX_WEATHER_CITIES} 个城市（保存在本机浏览器）
+        </p>
+
+        {searching ? (
+          <p className="busy" role="status">
+            <IconLoader2 size={12} />
+            正在检索城市…
           </p>
+        ) : null}
 
-          <div className="service-row">
-            <input
-              className="service-input"
-              value={keyword}
-              placeholder="如： 北京市 / Beijing"
-              onChange={(e) => setKeyword(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && suggestions.length > 0) {
-                  void handleAdd(suggestions[0]);
-                }
-              }}
-            />
-          </div>
-
-          {suggestions.length > 0 && (
-            <ul className="service-list">
-              {suggestions.map((city) => {
-                const detail = [city.province, city.nameEn || city.district]
+        {!busy && suggestions.length > 0 ? (
+          <ul className="list">
+            {suggestions.map((city) => (
+              <ListRow
+                key={city.id}
+                title={city.name}
+                sub={[city.province, city.nameEn || city.district]
                   .filter(Boolean)
-                  .join(" · ");
-
-                return (
-                  <li key={city.id}>
-                    <button
-                      type="button"
-                      className="service-list-item"
-                      onClick={() => void handleAdd(city)}
-                    >
-                      <strong>
-                        {city.name} <Plus size={12} strokeWidth={2} />
-                      </strong>
-                      {detail && <span>{detail}</span>}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-
-          {searching && (
-            <p className="service-hint">
-              <Loader2
-                size={12}
-                strokeWidth={1.75}
-                className="icon-spin"
-                style={{ verticalAlign: "-2px", marginRight: 4 }}
+                  .join(" · ")}
+                hint={`添加${city.name}`}
+                onClick={() => void handleAdd(city)}
               />
-              正在在线检索…
-            </p>
-          )}
+            ))}
+          </ul>
+        ) : null}
 
-          {keyword.trim() &&
-            !searching &&
-            suggestions.length === 0 && (
-              <p className="service-hint">
-                没有匹配的城市（支持中文名 / 拼音，如「北京市」「Beijing」）
-              </p>
-            )}
-        </section>
+        {keyword.trim() && !searching && suggestions.length === 0 ? (
+          <p className="empty" role="status">没有匹配的城市，换个中文名或拼音试试。</p>
+        ) : null}
+      </div>
 
-        <section className="service-section">
-          {cities.length === 0 && (
-            <p className="service-hint">还没有添加城市，先在上面搜索一个。</p>
-          )}
+      {/* ---------- 已添加城市 ---------- */}
+      <div className="sec">
+        <div className="sec-label">已添加城市</div>
 
-          <div className="weather-list">
+        {cities.length === 0 ? (
+          <p className="empty" role="status">还没有添加城市，先在上面搜索一个。</p>
+        ) : (
+          <div className="wlist">
             {cities.map((city) => {
               const state = states[city.id];
-              const weather = state?.weather;
+              const weather = state?.weather ?? null;
               const info = weather
                 ? describeWeather(weather.current.weatherCode)
-              : null;
+                : null;
               const Icon = info?.icon;
 
               return (
-                <article key={city.id} className="weather-card">
-                  <header className="weather-card-head">
+                <article key={city.id} className="wcard">
+                  <div className="wcard-head">
                     <button
                       type="button"
-                      className="weather-card-name"
-                      onClick={() => handleLocate(city)}
+                      className="wcity"
                       title="在地图上定位"
+                      onClick={() => handleLocate(city)}
                     >
-                      <MapPin size={13} strokeWidth={1.75} />
+                      <IconMapPin size={13} />
                       {city.name}
-                      {city.province && city.province !== city.name && (
-                        <span className="weather-card-province">{city.province}</span>
-                      )}
+                      {city.province && city.province !== city.name ? (
+                        <span className="wprov">{city.province}</span>
+                      ) : null}
                     </button>
+
                     <button
                       type="button"
-                      className="icon-btn"
-                      onClick={() => handleRemove(city.id)}
-                      title="移除该城市"
-                      aria-label={`移除 ${city.name}`}
+                      className="ibtn ibtn--ghost"
+                      aria-label={`移除${city.name}`}
+                      title={`移除${city.name}`}
+                      disabled={state?.loading}
+                  onClick={() => handleRemove(city.id)}
                     >
-                      <Trash2 size={14} strokeWidth={1.75} />
+                      <IconTrash size={15} />
                     </button>
-                  </header>
+                  </div>
 
-                  {state?.loading && !weather && (
-                    <div className="weather-loading">
-                      <Loader2 size={14} strokeWidth={1.75} className="icon-spin" />
-                      加载中…
-                    </div>
-                  )}
+                  {state?.loading ? (
+                    <p className="busy" role="status">
+                      <IconLoader2 size={12} />
+                      正在获取天气…
+                    </p>
+                  ) : null}
 
-                  {state?.error && (
-                    <p className="weather-error">{state.error}</p>
-                  )}
+                  {state?.error ? <p className="err" role="alert">天气获取失败，请稍后刷新。</p> : null}
 
-                  {weather && (
+                  {weather ? (
                     <>
-                      <div className="weather-now">
-                        <div
-                          className="weather-temp"
-                          style={{ color: temperatureColor(weather.current.temperature) }}
-                        >
+                      <div className="wnow">
+                        <span className="wtemp">
                           {Math.round(weather.current.temperature)}
-                          <span className="weather-unit">°C</span>
-                        </div>
-                        <div className="weather-desc">
-                          {Icon && <Icon size={18} strokeWidth={1.75} />}
-                          <span>{info?.text}</span>
-                        </div>
+                          <span>°C</span>
+                        </span>
+                        <span className="wdesc">
+                          {Icon && <Icon size={18} />}
+                          {info?.text}
+                        </span>
                       </div>
 
-                      <dl className="weather-metrics">
-                        <div>
+                      <dl className="wmetrics">
+                        <div className="wmetric">
                           <dt>体感</dt>
                           <dd>{Math.round(weather.current.feelsLike)}°C</dd>
                         </div>
-                        <div>
+                        <div className="wmetric">
                           <dt>湿度</dt>
                           <dd>{weather.current.humidity}%</dd>
                         </div>
-                        <div>
+                        <div className="wmetric">
                           <dt>风</dt>
                           <dd>
                             {windDirectionText(weather.current.windDirection)}{" "}
                             {Math.round(weather.current.windSpeed)} km/h
                           </dd>
                         </div>
-                        <div>
+                        <div className="wmetric">
                           <dt>气压</dt>
                           <dd>{Math.round(weather.current.pressure)} hPa</dd>
                         </div>
                       </dl>
 
-                      {weather.daily.length > 0 && (
-                        <ul className="weather-forecast">
+                      {weather.daily.length > 0 ? (
+                        <ul className="wforecast">
                           {weather.daily.slice(0, 3).map((day) => {
-                            const dayInfo = describeWeather(day.weatherCode);
-                            const DayIcon = dayInfo.icon;
+                            const DayIcon = describeWeather(day.weatherCode).icon;
                             return (
                               <li key={day.date}>
-                                <span className="weather-day">
+                                <span className="d">
                                   {day.date.slice(5).replace("-", "/")}
                                 </span>
-                                {DayIcon && <DayIcon size={14} strokeWidth={1.75} />}
-                                <span className="weather-range">
-                                  {Math.round(day.tempMin)}° ~ {Math.round(day.tempMax)}°
+                                {DayIcon && <DayIcon size={14} />}
+                                <span className="t">
+                                  {Math.round(day.tempMin)}° ~{" "}
+                                  {Math.round(day.tempMax)}°
                                 </span>
                               </li>
                             );
                           })}
                         </ul>
-                      )}
+                      ) : null}
                     </>
-                  )}
+                  ) : null}
                 </article>
               );
             })}
           </div>
-        </section>
+        )}
       </div>
     </PanelFrame>
   );

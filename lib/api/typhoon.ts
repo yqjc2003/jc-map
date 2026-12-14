@@ -33,18 +33,11 @@ export async function fetchTyphoonList(
 ): Promise<TyphoonListItem[]> {
   const params = options?.year ? `?year=${options.year}` : "";
 
-  try {
-    const res = await fetch(`/api/typhoon/list${params}`);
-    if (!res.ok) {
-      console.error("[typhoon] 获取台风列表失败:", res.status);
-      return [];
-    }
-    const data = (await res.json()) as ListResponse;
-    return data.data ?? [];
-  } catch (err) {
-    console.error("[typhoon] 获取台风列表异常:", err);
-    return [];
-  }
+  const res = await fetch(`/api/typhoon/list${params}`);
+  if (!res.ok) throw new Error("台风列表获取失败，请稍后刷新。");
+  const data = (await res.json()) as ListResponse;
+  if (!Array.isArray(data.data)) throw new Error("台风列表格式异常，请稍后刷新。");
+  return data.data;
 }
 
 /** 获取单个台风详情（含路径） */
@@ -91,6 +84,10 @@ export async function fetchTyphoons(
     if (r.status === "fulfilled" && r.value) {
       records.push(r.value);
     }
+  }
+
+  if (toFetch.length && !records.length) {
+    throw new Error("台风路径加载失败，请稍后刷新。");
   }
 
   records.sort((a, b) => {

@@ -2,7 +2,7 @@
  * 地图业务图层工具
  *
  * 用 GeoJSON source + 样式图层来绘制天地图服务返回的数据：
- * 搜索结果点位、驾车/公交路线、行政区划轮廓。
+ * 搜索结果点位、行政区划轮廓。
  *
  * 全部使用 circle / line / fill 图层，不使用 symbol 文字图层，
  * 这样无需额外部署 glyphs 字体服务。
@@ -15,8 +15,6 @@ import { wktToFeatureCollection } from "./wkt";
 export const GEO_LAYER_IDS = {
   points: "jc-geo-points",
   pointsHalo: "jc-geo-points-halo",
-  route: "jc-geo-route",
-  routeCasing: "jc-geo-route-casing",
   boundary: "jc-geo-boundary",
   boundaryFill: "jc-geo-boundary-fill",
 } as const;
@@ -24,7 +22,6 @@ export const GEO_LAYER_IDS = {
 /** 业务 source id */
 export const GEO_SOURCE_IDS = {
   points: "jc-geo-points-src",
-  route: "jc-geo-route-src",
   boundary: "jc-geo-boundary-src",
 } as const;
 
@@ -73,33 +70,6 @@ export function ensureGeoLayers(map: MapLibreMap): void {
         "circle-color": "#3b82f6",
         "circle-stroke-color": "#ffffff",
         "circle-stroke-width": 1.5,
-      },
-    });
-  }
-
-  if (!map.getLayer(GEO_LAYER_IDS.routeCasing)) {
-    map.addLayer({
-      id: GEO_LAYER_IDS.routeCasing,
-      type: "line",
-      source: GEO_SOURCE_IDS.route,
-      layout: { "line-cap": "round", "line-join": "round" },
-      paint: {
-        "line-color": "#0a0e17",
-        "line-width": 8,
-        "line-opacity": 0.6,
-      },
-    });
-  }
-
-  if (!map.getLayer(GEO_LAYER_IDS.route)) {
-    map.addLayer({
-      id: GEO_LAYER_IDS.route,
-      type: "line",
-      source: GEO_SOURCE_IDS.route,
-      layout: { "line-cap": "round", "line-join": "round" },
-      paint: {
-        "line-color": "#f59e0b",
-        "line-width": 4,
       },
     });
   }
@@ -156,7 +126,6 @@ export function setGeoData(
 /** 清空所有业务图层数据 */
 export function clearGeoData(map: MapLibreMap): void {
   setGeoData(map, GEO_SOURCE_IDS.points, EMPTY_FEATURE_COLLECTION);
-  setGeoData(map, GEO_SOURCE_IDS.route, EMPTY_FEATURE_COLLECTION);
   setGeoData(map, GEO_SOURCE_IDS.boundary, EMPTY_FEATURE_COLLECTION);
 }
 

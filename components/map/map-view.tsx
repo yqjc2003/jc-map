@@ -7,7 +7,7 @@
  * 1. 注入 MapLibre worker 地址（v6 的 worker 必须显式指定，否则地图静默空白）
  * 2. 创建 Map 实例（内联 style + 天地图栅格底图）
  * 3. 通过 Context 把 map 实例分发给子组件
- * 4. 地图点击交互：普通模式走天地图逆地理编码，点选模式交给业务面板
+ * 4. 地图点击交互：命中业务图层时显示详情，否则查询地址
  * 5. 卸载时释放 WebGL 资源
  *
  * 本组件必须以 next/dynamic({ ssr: false }) 的方式引入，
@@ -17,7 +17,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Map, Popup, setWorkerUrl } from "maplibre-gl";
-import { MapContext, type MapContextValue, type PickingTarget } from "./map-context";
+import { MapContext, type MapContextValue } from "./map-context";
 import {
   buildStyle,
   BASEMAP_BACKGROUND,
@@ -56,38 +56,17 @@ export default function MapView({
   const probeRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<Map | null>(null);
   const initialBasemapRef = useRef(initialBasemap);
-  const pickCallbackRef = useRef<
-    ((point: { lon: number; lat: number }) => void) | null
-  >(null);
-  const pickingRef = useRef<PickingTarget | null>(null);
   const popupRef = useRef<Popup | null>(null);
   /** 业务图层（点击时不再走逆地理编码） */
   const interactiveLayersRef = useRef<Set<string>>(new Set());
 
-  const [picking, setPickingState] = useState<PickingTarget | null>(null);
   const [ctxValue, setCtxValue] = useState<MapContextValue>({
     map: null,
     ready: false,
     error: null,
-    picking: null,
-    setPicking: () => {},
-    onPick: () => {},
     registerInteractiveLayer: () => {},
     unregisterInteractiveLayer: () => {},
   });
-
-  const setPicking = useCallback((target: PickingTarget | null) => {
-    pickingRef.current = target;
-    setPickingState(target);
-    setCtxValue((prev) => ({ ...prev, picking: target }));
-  }, []);
-
-  const onPick = useCallback(
-    (callback: ((point: { lon: number; lat: number }) => void) | null) => {
-      pickCallbackRef.current = callback;
-    },
-    []
-  );
 
   const registerInteractiveLayer = useCallback((layerId: string) => {
     interactiveLayersRef.current.add(layerId);
@@ -114,6 +93,7 @@ export default function MapView({
     let map: Map | null = null;
     let timeoutId: ReturnType<typeof setTimeout> | undefined;
     let disposed = false;
+    let lookup = 0;
 
     const init = async () => {
       // 超时兜底：worker 未部署成功时 style 永远不会 load
@@ -165,104 +145,108 @@ export default function MapView({
         // 改用自绘的 ScaleBar 组件（见 components/map/scale-bar.tsx），
         // 由左下角的 MapBottomLeft 容器统一摆放。
 
-      // 3. 样式加载完成后再开放交互
-      map.once("load", () => {
-        if (timeoutId) clearTimeout(timeoutId);
-        const loadedMap = map as Map;
-        // 加载完成时再对一次底色：style 载入前 setPaintProperty 无效
-        loadedMap.setPaintProperty(
-          LAYER_IDS.background,
-          "background-color",
-          BASEMAP_BACKGROUND[initialBasemap]
-        );
-        setCtxValue((prev) => ({ ...prev, map: loadedMap, ready: true }));
-      });
+        // 3. 样式加载完成后再开放交互
+        map.once("load", () => {
+          if (disposed) return;
+          if (timeoutId) clearTimeout(timeoutId);
+          const loadedMap = map as Map;
+          // 加载完成时再对一次底色：style 载入前 setPaintProperty 无效
+          loadedMap.setPaintProperty(
+            LAYER_IDS.background,
+            "background-color",
+            BASEMAP_BACKGROUND[initialBasemap]
+          );
+          setCtxValue((prev) => ({ ...prev, map: loadedMap, ready: true, error: null }));
+        });
 
-      // 4. 错误监听：worker 加载失败时 MapLibre 只抛 error 事件，不会自动提示
-      map.on("error", (e) => {
-        const message = e?.error?.message ?? "未知错误";
-        const sourceId = (e as { sourceId?: string }).sourceId;
-        const isTileError = Boolean((e as { tile?: unknown }).tile) || Boolean(sourceId);
+        // 4. 错误监听：worker 加载失败时 MapLibre 只抛 error 事件，不会自动提示
+        map.on("error", (e) => {
+          const message = e?.error?.message ?? "未知错误";
+          const sourceId = (e as { sourceId?: string }).sourceId;
+          const isTileError = Boolean((e as { tile?: unknown }).tile) || Boolean(sourceId);
 
-        // 瓦片加载失败（403 域名不匹配 / 404 等）只记日志，不弹错误框：
-        // 底图是用户自己选的，加载不出来就让它空着，不该用提示框打断。
-        if (isTileError) {
-          console.warn("[map] 瓦片加载失败:", message);
-          return;
-        }
+          // 瓦片加载失败（403 域名不匹配 / 404 等）只记日志，不弹错误框：
+          // 底图是用户自己选的，加载不出来就让它空着，不该用提示框打断。
+          if (isTileError) {
+            console.warn("[map] 瓦片加载失败:", message);
+            return;
+          }
 
-        console.error("[map] MapLibre error:", message);
-        setCtxValue((prev) => ({ ...prev, error: message }));
-      });
+          console.error("[map] MapLibre error:", message);
+          setCtxValue((prev) => ({ ...prev, error: message }));
+        });
 
-      // 5. 地图点击：点选模式交给业务面板，普通模式走天地图逆地理编码
-      map.on("click", (event) => {
-        const currentMap = map;
-        if (!currentMap) return;
+        // 5. 地图点击 → 天地图逆地理编码（命中业务图层时不弹地址气泡）
+        map.on("click", (event) => {
+          const id = ++lookup;
+          const currentMap = map;
+          if (!currentMap) return;
 
-        const point = { lon: event.lngLat.lng, lat: event.lngLat.lat };
+          // 命中业务图层（台风观测点 / 限飞区）时不再弹地址气泡，
+          // 否则两个气泡会叠在一起
+          const businessLayers = [...interactiveLayersRef.current].filter((id) =>
+            currentMap.getLayer(id)
+          );
+          if (businessLayers.length > 0) {
+            const hits = currentMap.queryRenderedFeatures(event.point, {
+              layers: businessLayers,
+            });
+            if (hits.length > 0) return;
+          }
 
-        if (pickingRef.current) {
-          pickCallbackRef.current?.(point);
-          return;
-        }
-
-        // 命中业务图层（台风观测点 / 限飞区）时不再弹地址气泡，
-        // 否则两个气泡会叠在一起
-        const businessLayers = [...interactiveLayersRef.current].filter((id) =>
-          currentMap.getLayer(id)
-        );
-        if (businessLayers.length > 0) {
-          const hits = currentMap.queryRenderedFeatures(event.point, {
-            layers: businessLayers,
-          });
-          if (hits.length > 0) return;
-        }
-
-        reverseGeocode(point.lon, point.lat)
-          .then((result) => {
-            if (!map) return;
-            const address =
-              result.result?.formatted_address ??
-              result.result?.addressComponent?.address ??
-              "未知地址";
-            const component = result.result?.addressComponent;
-            // 直辖市等场景下 city 可能为空，用 province / county 兜底并去重
-            const region = Array.from(
-              new Set(
-                [component?.province, component?.city, component?.county].filter(
-                  (part): part is string => Boolean(part)
+          reverseGeocode(event.lngLat.lng, event.lngLat.lat)
+            .then((result) => {
+              if (disposed || id !== lookup || !map) return;
+              const address =
+                result.result?.formatted_address ??
+                result.result?.addressComponent?.address ??
+                "未知地址";
+              const component = result.result?.addressComponent;
+              // 直辖市等场景下 city 可能为空，用 province / county 兜底并去重
+              const region = Array.from(
+                new Set(
+                  [component?.province, component?.city, component?.county].filter(
+                    (part): part is string => Boolean(part)
+                  )
                 )
-              )
-            ).join(" ");
-            const detail = [
-              region,
-              component?.poi ? `近 ${component.poi}` : undefined,
-              component?.road ? `沿 ${component.road}` : undefined,
-            ]
-              .filter(Boolean)
-              .join(" · ");
+              ).join(" ");
+              const detail = [
+                region,
+                component?.poi ? `近 ${component.poi}` : undefined,
+                component?.road ? `沿 ${component.road}` : undefined,
+              ]
+                .filter(Boolean)
+                .join(" · ");
 
-            popupRef.current?.remove();
-            popupRef.current = new Popup({
-              closeButton: true,
-              closeOnClick: true,
-              maxWidth: "280px",
+              popupRef.current?.remove();
+              popupRef.current = new Popup({
+                closeButton: true,
+                closeOnClick: true,
+                maxWidth: "280px",
+              })
+                .setLngLat(event.lngLat)
+                .setHTML(
+                  `<div class="map-popup"><strong>${escapeHtml(address)}</strong>` +
+                    (detail ? `<span>${escapeHtml(detail)}</span>` : "") +
+                    `</div>`
+                )
+                .addTo(map);
             })
-              .setLngLat(event.lngLat)
-              .setHTML(
-                `<div class="map-popup"><strong>${escapeHtml(address)}</strong>` +
-                  (detail ? `<span>${escapeHtml(detail)}</span>` : "") +
-                  `</div>`
-              )
-              .addTo(map);
-          })
-          .catch((err) => {
-            console.warn("[map] 逆地理编码失败:", err);
-          });
-      });
+            .catch((err) => {
+              if (disposed || id !== lookup || !map) return;
+              console.warn("[map] 逆地理编码失败:", err);
+              const { lng, lat } = event.lngLat;
+              popupRef.current?.remove();
+              popupRef.current = new Popup({ maxWidth: "280px" })
+                .setLngLat(event.lngLat)
+                .setHTML(
+                  '<div class="map-popup"><strong>地址查询失败，请稍后重试。</strong>' +
+                  '<span class="coordinates">' + lng.toFixed(5) + ", " + lat.toFixed(5) + "</span></div>"
+                )
+                .addTo(map);
+            });
+        });
 
-      // 6. 超时兜底已在 init 开头设置
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         console.error("[map] Map 初始化失败:", err);
@@ -325,12 +309,9 @@ export default function MapView({
     return () => observer.disconnect();
   }, [ctxValue.ready]);
 
-  // 把 setPicking / onPick 注入 Context（组件只创建一次，无需放进依赖数组）
+  // 把图层注册函数注入 Context（组件只创建一次，无需放进依赖数组）
   const contextValue: MapContextValue = {
     ...ctxValue,
-    picking,
-    setPicking,
-    onPick,
     registerInteractiveLayer,
     unregisterInteractiveLayer,
   };
@@ -342,13 +323,13 @@ export default function MapView({
         {/* 可见区高度探针，只用来量高度，不参与布局 */}
         <div ref={probeRef} className="map-viewport-probe" aria-hidden="true" />
         {!ctxValue.ready && !ctxValue.error && (
-          <div className="map-loading">
+          <div className="map-loading" role="status">
             <div className="map-loading-spinner" />
             <span>正在加载地图…</span>
           </div>
         )}
         {ctxValue.error && (
-          <div className="map-error">
+          <div className="map-error" role="alert">
             <strong>地图加载失败</strong>
             <span>{ctxValue.error}</span>
           </div>

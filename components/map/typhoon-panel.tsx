@@ -4,15 +4,29 @@
  * 台风路径面板
  *
  * - 默认关闭；打开时才调用台风路径接口（中国气象局台风网）
- * - 左侧列出当年台风，活跃台风排在最前
- * - 选中一个台风后在地图上绘制其路径，点击地图上的观测点查看详情
+ * - 列出当年台风，活跃台风排在最前；选中后在地图上绘制其路径，
+ *   点击地图上的观测点查看详情
+ *
+ * **为什么选中台风不动视角**（规范 §7.1）：
+ * 台风路径是一组对象（整条轨迹 + 一串观测点），点它属于「重绘已选对象」，
+ * 只换地图上的图形，不把用户从当前浏览的位置拽走 —— 路径经常跨越几个纬度，
+ * 强行 fitBounds 会让用户丢失自己原来的视野参照。
+ *
+ * **为什么摘要并进头部**（规范 §5.1 / §2.2 第 10 条）：
+ * 旧版在列表上方另起一个 `.typhoon-summary` 独立 div（带左边框），
+ * 与头部摘要行说的是同一件事却占了两处。现在「数据源 / 当前选中台风的最强
+ * 强度 / 路径点数」统一收进 `PanelFrame` 的 meta 一行，主体只留列表。
+ *
+ * 列表、空态、加载态、错误条全部走共用契约（`ListRow` / `.err` / `.empty` / `.busy`），
+ * 面板自己不再拼按钮组 —— 头部的「清除 → 刷新 → 关闭」由 `PanelFrame` 统一渲染。
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Loader2, RefreshCw, Trash2 } from "lucide-react";
+import { IconLoader2 } from "@/lib/icons";
 import { Popup, type MapLayerMouseEvent } from "maplibre-gl";
 import { useMap } from "./map-context";
 import { PanelFrame } from "./panel-frame";
+import { ListRow } from "./list-row";
 import { fetchTyphoons } from "@/lib/api/typhoon";
 import { LEVEL_INFO, type TyphoonRecord } from "@/lib/nmc/types";
 import {
@@ -41,14 +55,16 @@ function formatTime(iso: string): string {
   return `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-interface TyphoonPanelProps {
+export interface TyphoonPanelProps {
   /** 是否显示面板 */
   open: boolean;
   /** 关闭回调 */
   onClose: () => void;
+  /** 骨架：桌面卡片 / 移动抽屉，由 app/page.tsx 传入 */
+  variant: "card" | "sheet";
 }
 
-export function TyphoonPanel({ open, onClose }: TyphoonPanelProps) {
+export function TyphoonPanel({ open, onClose, variant }: TyphoonPanelProps) {
   const { map, ready, registerInteractiveLayer, unregisterInteractiveLayer } =
     useMap();
 
@@ -72,9 +88,10 @@ export function TyphoonPanel({ open, onClose }: TyphoonPanelProps) {
     try {
       const list = await fetchTyphoons();
       if (version !== requestVersion.current) return;
+      popupRef.current?.remove();
       if (list.length === 0) {
         setRecords([]);
-        setError("未获取到台风数据（中国气象局台风网可能暂时不可用）");
+        setSelectedId(null);
         return;
       }
       setRecords(list);
@@ -83,10 +100,10 @@ export function TyphoonPanel({ open, onClose }: TyphoonPanelProps) {
       // 从当前浏览的位置拽走
       const active = list.find((r) => r.active);
       const target = active ?? list[0];
-      setSelectedId(target.id);
-    } catch (err) {
+      setSelectedId((prev) => list.some((r) => r.id === prev) ? prev : target.id);
+    } catch {
       if (version !== requestVersion.current) return;
-      setError(err instanceof Error ? err.message : String(err));
+      setError("台风数据加载失败，请稍后刷新。");
     } finally {
       if (version === requestVersion.current) setLoading(false);
     }
@@ -138,7 +155,7 @@ export function TyphoonPanel({ open, onClose }: TyphoonPanelProps) {
   /* ---------------- 点击观测点看详情 ---------------- */
 
   useEffect(() => {
-    if (!map || !ready || !open) return;
+    if (!map || !ready) return;
 
     const handleClick = (event: MapLayerMouseEvent) => {
       const feature = event.features?.[0];
@@ -155,129 +172,108 @@ export function TyphoonPanel({ open, onClose }: TyphoonPanelProps) {
         .setLngLat([event.lngLat.lng, event.lngLat.lat])
         .setHTML(
           `<div class="map-popup"><strong>${escapeHtml(String(props.name ?? ""))}` +
-            `${escapeHtml(levelLabel)}</strong>` +
-            `<span>${escapeHtml(formatTime(time))}</span>` +
+            ` · ${escapeHtml(levelLabel)}</strong>` +
+            `<span class="reading">${escapeHtml(formatTime(time))}</span>` +
             (Number.isFinite(pressure)
-              ? `<span>气压 ${escapeHtml(String(Math.round(pressure)))} hPa</span>`
+              ? `<span class="reading">气压 ${escapeHtml(String(Math.round(pressure)))} hPa</span>`
               : "") +
             (Number.isFinite(windSpeed)
-              ? `<span>风速 ${escapeHtml(String(Math.round(windSpeed)))} m/s</span>`
+              ? `<span class="reading">风速 ${escapeHtml(String(Math.round(windSpeed)))} m/s</span>`
               : "") +
             `</div>`
         )
         .addTo(map);
     };
 
-    map.on("click", TYPHOON_LAYER_IDS.points, handleClick);
-    map.on("click", TYPHOON_LAYER_IDS.current, handleClick);
-
+    const layers = [TYPHOON_LAYER_IDS.points, TYPHOON_LAYER_IDS.current];
+    map.on("click", layers, handleClick);
     return () => {
-      map.off("click", TYPHOON_LAYER_IDS.points, handleClick);
-      map.off("click", TYPHOON_LAYER_IDS.current, handleClick);
+      map.off("click", layers, handleClick);
     };
   }, [map, ready]);
 
   /* ---------------- 选中台风（只切换路径，不动视角） ---------------- */
 
   const handleSelect = (record: TyphoonRecord) => {
+    popupRef.current?.remove();
     setSelectedId(record.id);
   };
+
+  /**
+   * 头部摘要行
+   *
+   * 没选台风时只说数据源与用法；选中且有路径时补上「最强强度 + 路径点数」——
+   * 这两条原来挤在列表上方的独立摘要条里。
+   */
+  const meta = (() => {
+    const base = "中国气象局台风网 · 点击查看路径";
+    if (!selected || selected.track.length === 0) return base;
+
+    const info = LEVEL_INFO[peakLevel(selected.track)];
+    // 与列表行标题同一写法：编号与台风名之间留空格
+    const number = selected.number ? `${selected.number} ` : "";
+    return `${number}${selected.name} · 峰值 ${info.label} · ${selected.track.length} 个观测点`;
+  })();
 
   if (!open) return null;
 
   return (
     <PanelFrame
-      label="台风路径"
       title="台风路径"
+      meta={meta}
       onClose={onClose}
-      actions={
-        <>
-        <button type="button" className="icon-btn" onClick={clearResults} disabled={!selectedId && !loading} title="清除台风路径" aria-label="清除台风路径">
-          <Trash2 size={15} strokeWidth={1.75} />
-        </button>
-        <button
-          type="button"
-          className="icon-btn"
-          onClick={() => void load()}
-          disabled={loading}
-          title="重新查询"
-          aria-label="重新查询"
-        >
-          {loading ? (
-            <Loader2 size={15} strokeWidth={1.75} className="icon-spin" />
-          ) : (
-            <RefreshCw size={15} strokeWidth={1.75} />
-          )}
-        </button>
-        </>
-      }
+      onClear={clearResults}
+      clearDisabled={!selectedId && !loading}
+      clearLabel="清除台风路径"
+      onRefresh={() => void load()}
+      refreshing={loading}
+      refreshDisabled={!ready}
+      refreshLabel="重新查询"
+      variant={variant}
     >
-      {error && <div className="service-error">{error}</div>}
+      {error ? <p className="err" role="alert">{error}</p> : null}
 
-      <div className="service-panel-body">
-        <section className="service-section">
-          <p className="service-hint">
-            数据源：中国气象局台风网。点击台风查看其路径，颜色表示强度等级。
+      <div className="sec">
+        <p className="hint">
+          选择台风查看路径，点击地图上的观测点查看气压和风速。
+        </p>
+
+        {loading ? (
+          <p className="busy" role="status">
+            <IconLoader2 size={12} />
+            正在查询台风信息…
           </p>
+        ) : null}
 
-          {loading && records.length === 0 && (
-            <div className="service-hint">正在查询台风信息…</div>
-          )}
+        {/* 空态：列表真的没东西时也要说明「现在没情况，可以再刷新」，
+            而不是留一片空白（规范 §2.2 第 6 条） */}
+        {!loading && records.length === 0 && !error ? (
+          <p className="empty" role="status">今年还没有台风记录，稍后再刷新试试。</p>
+        ) : null}
 
-          {selected && selected.track.length > 0 && (
-            <div className="typhoon-summary">
-              <span>
-                最强强度{" "}
-                <i
-                  className="typhoon-dot"
-                  style={{ background: LEVEL_INFO[peakLevel(selected.track)].color }}
-                  aria-hidden
-                />
-                {LEVEL_INFO[peakLevel(selected.track)].label}
-              </span>
-              <span>路径 {selected.track.length} 个观测点</span>
-            </div>
-          )}
-
-          <ul className="service-list typhoon-list">
+        {records.length > 0 ? (
+          <ul className="list">
             {records.map((record) => {
               const last = record.track[record.track.length - 1];
-              const level = last?.level ?? "tropical_depression";
-              const info = LEVEL_INFO[level];
+              const info = last && LEVEL_INFO[last.level];
 
               return (
-                <li key={record.id}>
-                  <button
-                    type="button"
-                    className={
-                      selectedId === record.id
-                        ? "service-list-item active"
-                        : "service-list-item"
-                    }
-                    onClick={() => handleSelect(record)}
-                  >
-                    <strong>
-                      {record.number ? `${record.number} ` : ""}
-                      {record.name}
-                      {record.active && (
-                        <span className="typhoon-badge">进行中</span>
-                      )}
-                    </strong>
-                    <span>
-                      <i
-                        className="typhoon-dot"
-                        style={{ background: info.color }}
-                        aria-hidden
-                      />
-                      {info.label}
-                      {last ? ` · ${formatTime(last.time)}` : ""}
-                    </span>
-                  </button>
-                </li>
+                <ListRow
+                  key={record.id}
+                  title={`${record.number ? `${record.number} ` : ""}${record.name}`}
+                  badge={record.active ? "进行中" : undefined}
+                  dot={info?.color}
+                  meta={last ? (
+                    <span>{info.label} · <time dateTime={last.time}>{formatTime(last.time)}</time></span>
+                  ) : "暂无观测点，请稍后刷新。"}
+                  active={selectedId === record.id}
+                  onClick={() => handleSelect(record)}
+                  hint="点击查看路径"
+                />
               );
             })}
           </ul>
-        </section>
+        ) : null}
       </div>
     </PanelFrame>
   );

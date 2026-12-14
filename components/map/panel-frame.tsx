@@ -1,132 +1,168 @@
 "use client";
 
 /**
- * 面板外壳
+ * 面板外壳（PanelFrame）
  *
- * 四个业务面板（天地图服务 / 城市天气 / 台风路径 / 限飞区）共用同一套外壳，
- * 保证交互一致：
+ * 四个业务面板（天地图服务 / 城市天气 / 台风路径 / 限飞区查询）
+ * 以及移动端的「地图视图」抽屉共用这一套外壳，头部契约完全统一（规范 §5.1）：
  *
- * - 桌面端：左上角的悬浮卡片
- * - 移动端：底部抽屉（bottom sheet），顶部有拖拽把手，
- *   向下拖动即可关闭 —— 这是 iOS 上最自然的「关掉浮层」手势
- * - 标题栏右侧统一放操作按钮 + 关闭按钮
+ *   ┌────────────────────────────────────────┐
+ *   │ 城市天气                    🗑  ⟳  ✕    │  ← 标题 + 操作组
+ *   │ 3 个城市 · 数据 10 分钟前更新            │  ← 摘要行（面板级上下文）
+ *   ├────────────────────────────────────────┤  ← 1px 发丝线
+ *   │  （面板主体，可滚动）                    │
+ *   └────────────────────────────────────────┘
+ *
+ * **两端骨架由 props 决定，不是 CSS 藏的**：
+ * - 桌面：`variant="card"` —— 左上浮层卡片
+ * - 移动：`variant="sheet"` —— 停靠在底部工具栏之上的抽屉，带拖拽把手
+ *
+ * 规范 §8 要求「桌面隐藏的展开按钮改为按断点条件渲染，不要留隐藏的可聚焦元素」，
+ * 所以桌面端 DOM 里**根本不会出现**那个展开按钮。
+ *
+ * 操作组固定顺序（从左往右）：清除 → 刷新 → 关闭。
+ * 关闭永远在组内最右、ghost 样式；无对应能力的面板不传该按钮，
+ * 但组内相对位置保持一致（因为顺序由这里统一渲染，不是面板自己拼）。
  */
 
-import { useCallback, useRef, useState, type ReactNode } from "react";
-import { ChevronDown, ChevronUp, X } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { useOverlay } from "./use-overlay";
+import { IconChevronUp, IconChevronDown, IconLoader2, IconRefresh, IconTrash, IconX } from "@/lib/icons";
 
-/** 向下拖动超过这个距离（px）就关闭抽屉 */
-const DISMISS_THRESHOLD = 64;
+const SIZES = {
+  auto: { next: "peek", label: "收起至预览" },
+  peek: { next: "half", label: "展开至半屏" },
+  half: { next: "full", label: "展开至最大高度" },
+  full: { next: "peek", label: "收起至预览" },
+} as const;
 
-interface PanelFrameProps {
-  /** 无障碍标签，同时作为测试选择器 */
-  label: string;
-  /** 标题栏文字 */
+export interface PanelFrameProps {
+  /** 面板标题（15px / 600） */
   title: string;
+  /** 摘要行文案（12px / --ink-3），一行放完 */
+  meta?: ReactNode;
   /** 关闭回调 */
   onClose: () => void;
-  /** 标题栏右侧的自定义操作按钮 */
-  actions?: ReactNode;
-  /** 额外类名（例如点选模式下缩小高度） */
-  className?: string;
+  /** 清除回调；不传则不显示清除按钮 */
+  onClear?: () => void;
+  /** 清除按钮是否可用 */
+  clearDisabled?: boolean;
+  /** 清除按钮的无障碍文案（如「清除搜索结果」） */
+  clearLabel?: string;
+  /** 刷新回调；不传则不显示刷新按钮 */
+  onRefresh?: () => void;
+  /** 刷新按钮是否处于加载态（图标转圈 + 禁用） */
+  refreshing?: boolean;
+  /** 刷新按钮是否可用 */
+  refreshDisabled?: boolean;
+  /** 刷新按钮的无障碍文案 */
+  refreshLabel?: string;
+  /** 骨架：桌面卡片 / 移动抽屉 */
+  variant?: "card" | "sheet";
+  /** 页签区（渲染在头部与主体之间，本身不滚动） */
+  tabs?: ReactNode;
   /** 面板主体 */
   children: ReactNode;
+  opener?: "views" | "menu";
+  /** 额外类名 */
+  className?: string;
 }
 
 export function PanelFrame({
-  label,
   title,
+  meta,
   onClose,
-  actions,
-  className,
+  onClear,
+  clearDisabled = false,
+  clearLabel = "清除",
+  onRefresh,
+  refreshing = false,
+  refreshDisabled = false,
+  refreshLabel = "刷新",
+  variant = "card",
+  tabs,
   children,
+  opener = "menu",
+  className,
 }: PanelFrameProps) {
-  const [expanded, setExpanded] = useState(false);
-  const panelRef = useRef<HTMLElement>(null);
-  const dragRef = useRef<{ startY: number; dy: number } | null>(null);
+  const { ref, grip } = useOverlay(onClose, opener);
+  const [size, setSize] = useState<keyof typeof SIZES>("auto");
+  const resize = SIZES[size];
 
-  const handleTouchStart = useCallback((event: React.TouchEvent) => {
-    const touch = event.touches[0];
-    if (!touch) return;
-    dragRef.current = { startY: touch.clientY, dy: 0 };
-    const el = panelRef.current;
-    if (el) el.style.opacity = "";
-  }, []);
+  const actions = (
+    <div className="pn-head-acts">
+      {onClear ? (
+        <button
+          type="button"
+          className="ibtn ibtn--ghost"
+          onClick={onClear}
+          disabled={clearDisabled}
+          title={clearLabel}
+          aria-label={clearLabel}
+        >
+          <IconTrash size={15} />
+        </button>
+      ) : null}
 
-  const handleTouchMove = useCallback((event: React.TouchEvent) => {
-    const drag = dragRef.current;
-    const touch = event.touches[0];
-    if (!drag || !touch) return;
+      {onRefresh ? (
+        <button
+          type="button"
+          className="ibtn ibtn--ghost"
+          onClick={onRefresh}
+          disabled={refreshing || refreshDisabled}
+          title={refreshLabel}
+          aria-label={refreshLabel}
+        >
+          {refreshing ? (
+            <IconLoader2 size={15} className="icon-spin" />
+          ) : (
+            <IconRefresh size={15} />
+          )}
+        </button>
+      ) : null}
 
-    // 只处理向下拖；向上拖是列表滚动，不拦截
-    const dy = touch.clientY - drag.startY;
-    if (dy <= 0) return;
+      {variant === "sheet" && (
+        <button
+          type="button"
+          className="ibtn ibtn--ghost"
+          aria-label={resize.label}
+          title={resize.label}
+          onClick={() => setSize(resize.next)}
+        >
+          {resize.next === "peek" ? <IconChevronDown /> : <IconChevronUp />}
+        </button>
+      )}
 
-    drag.dy = dy;
-    const el = panelRef.current;
-    if (el) el.style.transform = `translateY(${dy}px)`;
-  }, []);
+      {/* 关闭：永远是组内最右，ghost 样式 */}
+      <button
+        type="button"
+        className="ibtn ibtn--ghost"
+        onClick={onClose}
+        title="关闭面板"
+        aria-label="关闭面板"
+      >
+        <IconX size={16} />
+      </button>
+    </div>
+  );
 
-  const handleTouchEnd = useCallback(() => {
-    const drag = dragRef.current;
-    dragRef.current = null;
-
-    const el = panelRef.current;
-    if (!el) return;
-
-    if (drag && drag.dy > DISMISS_THRESHOLD) {
-      el.style.transition = "transform 0.2s ease, opacity 0.2s ease";
-      el.style.transform = "translateY(100%)";
-      el.style.opacity = "0";
-      window.setTimeout(onClose, 180);
-      return;
-    }
-
-    el.style.transition = "transform 0.2s ease, max-height 0.25s ease";
-    el.style.transform = "";
-  }, [onClose]);
-
+  const sheet = variant === "sheet";
   return (
-    <aside
-      ref={panelRef}
-      className={["service-panel", expanded && "is-expanded", className].filter(Boolean).join(" ")}
-      aria-label={label}
+    <div
+      ref={ref}
+      className={["pn", sheet ? "pn-sheet" : "pn--desktop", className].filter(Boolean).join(" ")}
+      role={sheet ? "dialog" : "region"}
+      aria-label={title}
+      data-size={sheet ? size : undefined}
     >
-      {/* 移动端底部抽屉的拖拽把手（桌面端隐藏） */}
-      <div
-        className="service-panel-grab"
-        aria-hidden="true"
-        onTouchStart={handleTouchStart}
-        onTouchMove={handleTouchMove}
-        onTouchEnd={handleTouchEnd}
-        onTouchCancel={handleTouchEnd}
-      />
-
-      <header className="service-panel-header">
-        <h3>{title}</h3>
-        <div className="panel-header-actions">
-          {actions}
-          <button
-            type="button"
-            className="btn-close panel-expand"
-            onClick={() => setExpanded((value) => !value)}
-            aria-label={expanded ? "缩小面板" : "展开面板"}
-            aria-expanded={expanded}
-          >
-            {expanded ? <ChevronDown size={18} /> : <ChevronUp size={18} />}
-          </button>
-          <button
-            type="button"
-            className="btn-close"
-            onClick={onClose}
-            aria-label="关闭面板"
-          >
-            <X size={16} strokeWidth={1.75} />
-          </button>
-        </div>
-      </header>
-
-      {children}
-    </aside>
+      {sheet && <div className="pn-grab" aria-hidden {...grip}><span /></div>}
+      <div className="pn-head">
+        <h2 className="pn-title" tabIndex={-1}>{title}</h2>
+        {actions}
+        {meta && <p className="pn-meta" role="status">{meta}</p>}
+      </div>
+      {tabs && <div className="pn-tabs">{tabs}</div>}
+      <div className="pn-body">{children}</div>
+    </div>
   );
 }

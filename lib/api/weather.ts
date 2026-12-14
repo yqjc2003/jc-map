@@ -9,17 +9,17 @@
  */
 
 import {
-  Cloud,
-  CloudDrizzle,
-  CloudFog,
-  CloudLightning,
-  CloudRain,
-  CloudSnow,
-  CloudSun,
-  Snowflake,
-  Sun,
-  type LucideIcon,
-} from "lucide-react";
+  IconCloud,
+  IconCloudFilled,
+  IconCloudFog,
+  IconCloudRain,
+  IconCloudSnow,
+  IconCloudStorm,
+  IconCloudSun,
+  IconSnowflake,
+  IconSun,
+  type IconComponent,
+} from "@/lib/icons";
 import type { CityInfo } from "@/lib/data/china-cities";
 import { fetchWttrWeather } from "./wttr";
 
@@ -28,43 +28,43 @@ export interface WeatherCodeInfo {
   /** 中文描述 */
   text: string;
   /** 图标 */
-  icon: LucideIcon;
+  icon: IconComponent;
 }
 
 export const WMO_CODES: Record<number, WeatherCodeInfo> = {
-  0: { text: "晴", icon: Sun },
-  1: { text: "晴间少云", icon: Sun },
-  2: { text: "多云", icon: CloudSun },
-  3: { text: "阴", icon: Cloud },
-  45: { text: "雾", icon: CloudFog },
-  48: { text: "雾凇", icon: CloudFog },
-  51: { text: "小毛毛雨", icon: CloudDrizzle },
-  53: { text: "毛毛雨", icon: CloudDrizzle },
-  55: { text: "大毛毛雨", icon: CloudDrizzle },
-  56: { text: "冻毛毛雨", icon: CloudDrizzle },
-  57: { text: "强冻毛毛雨", icon: CloudDrizzle },
-  61: { text: "小雨", icon: CloudRain },
-  63: { text: "中雨", icon: CloudRain },
-  65: { text: "大雨", icon: CloudRain },
-  66: { text: "冻雨", icon: CloudRain },
-  67: { text: "强冻雨", icon: CloudRain },
-  71: { text: "小雪", icon: CloudSnow },
-  73: { text: "中雪", icon: CloudSnow },
-  75: { text: "大雪", icon: CloudSnow },
-  77: { text: "雪粒", icon: Snowflake },
-  80: { text: "阵雨", icon: CloudRain },
-  81: { text: "强阵雨", icon: CloudRain },
-  82: { text: "暴雨", icon: CloudRain },
-  85: { text: "阵雪", icon: CloudSnow },
-  86: { text: "强阵雪", icon: CloudSnow },
-  95: { text: "雷阵雨", icon: CloudLightning },
-  96: { text: "雷阵雨伴冰雹", icon: CloudLightning },
-  99: { text: "强雷阵雨伴冰雹", icon: CloudLightning },
+  0: { text: "晴", icon: IconSun },
+  1: { text: "晴间少云", icon: IconCloudSun },
+  2: { text: "多云", icon: IconCloud },
+  3: { text: "阴", icon: IconCloudFilled },
+  45: { text: "雾", icon: IconCloudFog },
+  48: { text: "雾凇", icon: IconCloudFog },
+  51: { text: "小毛毛雨", icon: IconCloudRain },
+  53: { text: "毛毛雨", icon: IconCloudRain },
+  55: { text: "大毛毛雨", icon: IconCloudRain },
+  56: { text: "冻毛毛雨", icon: IconCloudRain },
+  57: { text: "强冻毛毛雨", icon: IconCloudRain },
+  61: { text: "小雨", icon: IconCloudRain },
+  63: { text: "中雨", icon: IconCloudRain },
+  65: { text: "大雨", icon: IconCloudRain },
+  66: { text: "冻雨", icon: IconCloudRain },
+  67: { text: "强冻雨", icon: IconCloudRain },
+  71: { text: "小雪", icon: IconCloudSnow },
+  73: { text: "中雪", icon: IconCloudSnow },
+  75: { text: "大雪", icon: IconCloudSnow },
+  77: { text: "雪粒", icon: IconSnowflake },
+  80: { text: "阵雨", icon: IconCloudRain },
+  81: { text: "强阵雨", icon: IconCloudRain },
+  82: { text: "暴雨", icon: IconCloudRain },
+  85: { text: "阵雪", icon: IconCloudSnow },
+  86: { text: "强阵雪", icon: IconCloudSnow },
+  95: { text: "雷阵雨", icon: IconCloudStorm },
+  96: { text: "雷阵雨伴冰雹", icon: IconCloudStorm },
+  99: { text: "强雷阵雨伴冰雹", icon: IconCloudStorm },
 };
 
 /** 取天气代码的描述与图标，未知代码回落到「阴」 */
 export function describeWeather(code: number): WeatherCodeInfo {
-  return WMO_CODES[code] ?? { text: "未知", icon: Cloud };
+  return WMO_CODES[code] ?? { text: "未知", icon: IconCloud };
 }
 
 /** 当前实况 */

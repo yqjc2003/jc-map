@@ -10,12 +10,6 @@
 import { createContext, useContext } from "react";
 import type { Map as MapLibreMap } from "maplibre-gl";
 
-/** 地图点选目标（设置路线起终点） */
-export type PickingTarget = "origin" | "destination";
-
-/** 点选回调 */
-export type PickCallback = (point: { lon: number; lat: number }) => void;
-
 export interface MapContextValue {
   /** MapLibre Map 实例（样式加载完成后可用） */
   map: MapLibreMap | null;
@@ -23,12 +17,6 @@ export interface MapContextValue {
   ready: boolean;
   /** 致命错误信息（worker 加载失败、超时等） */
   error: string | null;
-  /** 当前点选模式，null 表示普通模式（点击地图 → 逆地理编码） */
-  picking: PickingTarget | null;
-  /** 进入点选模式 */
-  setPicking: (target: PickingTarget | null) => void;
-  /** 注册点选回调（组件卸载时传 null 注销） */
-  onPick: (callback: PickCallback | null) => void;
   /**
    * 注册业务图层
    *
@@ -44,9 +32,6 @@ const defaultValue: MapContextValue = {
   map: null,
   ready: false,
   error: null,
-  picking: null,
-  setPicking: () => {},
-  onPick: () => {},
   registerInteractiveLayer: () => {},
   unregisterInteractiveLayer: () => {},
 };

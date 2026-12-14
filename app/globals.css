@@ -1,154 +1,127 @@
 /**
- * 全局样式
+ * 全局样式 —— 纸感极简设计系统（测绘图册 / Cartographic Folio）
  *
- * 深色为基准主题，白天主题由 <html data-theme="day"> 覆盖变量实现；
- * 主题跟随系统本地时间自动切换（见 lib/theme/day-night.ts）。
+ * 设计规范：doc/ui-design-spec.md
+ * 原型对照：doc/ui-prototype.html
+ *
+ * 四条材质规则（全部令牌都服务于它们）：
+ *
+ * 1. **地图是主，UI 是图例页** —— 面板宽 352px，只在需要时出现
+ * 2. **层级靠线和字号，不靠色块** —— 除语义色（台风 / 限飞区等级、危险态）外不用彩色面
+ * 3. **近实底 + 1px 发丝线** —— 96% 不透明、无 backdrop-filter、无投影
+ * 4. **只留一个强调色** —— 深靛 #1f4e8c，仅用于主操作 / 选中态 / 焦点环
+ *
+ * 昼夜两套值只覆盖 :root 里的变量，结构与布局完全复用。
+ * 主题由 <html data-theme="day|night"> 触发，跟随系统本地时间自动切换
+ * （见 lib/theme/day-night.ts 与 app/layout.tsx 的首屏防闪脚本）。
  */
 
-/* ===== CSS 变量 ===== */
+/* ==========================================================================
+   1. 设计令牌
+   ========================================================================== */
+
 :root {
-  --bg-base: #0a0e17;
-  --bg-surface: #131826;
-  --bg-surface-hover: #1c2336;
-  --bg-overlay: rgba(19, 24, 38, 0.85);
-  --border: rgba(255, 255, 255, 0.08);
-  --border-strong: rgba(255, 255, 255, 0.15);
-  --text: #e2e8f0;
-  --text-muted: #94a3b8;
-  --text-dim: #64748b;
-  --accent: #3b82f6;
-  --accent-hover: #2563eb;
-  --warning: #eab308;
-  --danger: #dc2626;
-  --radius: 8px;
-  --radius-sm: 4px;
-  --shadow: 0 4px 24px rgba(0, 0, 0, 0.4);
-  --transition: 0.2s ease;
+  /* ---- 纸与墨（浅色 / 纸感，默认） ---- */
+  --paper: rgba(251, 251, 249, 0.96);
+  --paper-2: rgba(243, 243, 239, 0.96);
+  --paper-3: rgba(235, 235, 230, 0.96);
+  --ink: #15171b;
+  --ink-2: #4e545c;
+  --ink-3: #8a9098;
+  --rule: rgba(21, 23, 27, 0.1);
+  --rule-2: rgba(21, 23, 27, 0.2);
 
-  /* 昼夜切换时颜色渐变的时长（比常规交互稍长，避免整屏瞬间反色） */
-  --theme-fade: 0.45s;
+  /* ---- 唯一强调色：深靛墨（避开地图上的红黄橙语义色） ---- */
+  --accent: #1f4e8c;
+  --accent-2: #173d70;
+  --accent-tint: rgba(31, 78, 140, 0.08);
 
-  /* 深色主题：让 iOS 的滚动条、表单控件、滚动 overscroll 都跟着变暗 */
-  color-scheme: dark;
+  /* ---- 语义色 ---- */
+  --danger: #a5311d;
+  --danger-tint: rgba(165, 49, 29, 0.07);
+  --warn: #8a5a00;
 
-  /* 移动端底部留给天地图版权信息的高度（版权控件在左下角） */
-  --attrib-gap: 40px;
+  /* ---- 形状 / 节奏 ---- */
+  --r-panel: 6px;
+  --r-ctl: 4px;
+  --sp: 8px;
 
-  /* 版权控件底色 */
-  --attrib-bg: rgba(10, 14, 23, 0.78);
+  /* ---- 字体栈 ---- */
+  --font: "PingFang SC", "Hiragino Sans GB", "Source Han Sans SC",
+    "Noto Sans CJK SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+  /* 所有坐标 / 距离 / 时间 / 气压 / 高程一律等宽，保证纵向数字对齐 */
+  --mono: ui-monospace, "SF Mono", "JetBrains Mono", "Cascadia Mono", Consolas,
+    monospace;
 
-  /* 危险态（错误提示 / 台风标记）的淡底与文字 */
-  --danger-soft-bg: rgba(220, 38, 38, 0.12);
-  --danger-soft-border: rgba(220, 38, 38, 0.4);
-  --danger-text: #fca5a5;
+  /* ---- 动效 ---- */
+  /* 悬停 / 按下：140ms；面板展开：180ms；昼夜切换：450ms */
+  --t-fast: 140ms ease;
+  --t-panel: 180ms ease-out;
+  --theme-fade: 450ms;
 
-  /* 移动端关掉毛玻璃后使用的不透明底色 */
-  --panel-solid: rgba(15, 19, 30, 0.96);
-  --surface-solid: rgba(19, 24, 38, 0.96);
+  /* ---- 页面底色（iOS Safari 预留带用，跟底图走，见下方 html[data-basemap]） ---- */
+  --bg-base: #e9ece2;
 
-  /*
-   * 地图图标按钮底色
-   *
-   * 右上角工具栏、左下角 ⓘ、右下角工具列共用这一套，
-   * 三个角落的观感才是一致的。
-   *
-   * 常态压到 20% 的半透明（配合毛玻璃），底图纹理基本透出来，
-   * 按钮只剩一个淡淡的方框；鼠标悬停 / 本行展开时切成完全不透明，
-   * 让用户一眼看出「现在操作的是这一组」。
-   *
-   * 移动端不再单独加浓（那边关掉了毛玻璃）：
-   * 20% 是有意为之的统一观感，图标本身有颜色和描边，
-   * 不靠底色撑着也不会看不清。
-   */
-  --icon-btn-bg: rgba(19, 24, 38, 0.2);
-  --icon-btn-bg-solid: #131826;
+  /* ---- 控件尺寸（桌面 / 触摸端由媒体查询覆写） ---- */
+  --icon-btn-size: 34px;
+  --icon-size: 16px;
+  --trigger-size: 36px;
+  --field-h: 36px;
+  --btn-h: 34px;
+  --row-min-h: 44px;
+  --safe-bottom: max(14px, env(safe-area-inset-bottom, 0px));
+  --tabbar-h: calc(50px + var(--safe-bottom));
+  --sheet-max: calc(100% - var(--tabbar-h) - max(33.334%, 88px, env(safe-area-inset-top, 0px)));
+  --on-accent: #fff;
 
-  /* MapLibre 内置控件的深色适配 */
-  --maplibre-ctrl-bg: rgba(19, 24, 38, 0.9);
-  --maplibre-ctrl-bg-hover: #1c2336;
-  --maplibre-ctrl-text-color: #e2e8f0;
-  --maplibre-ctrl-text-color-hover: #ffffff;
-  --maplibre-ctrl-border-radius: 6px;
-  --maplibre-ctrl-icon-color: #94a3b8;
-  --maplibre-ctrl-icon-color-hover: #e2e8f0;
+  color-scheme: light;
 }
 
 /**
- * 白天主题
+ * 深色 / 夜间主题
  *
- * 由 <html data-theme="day"> 触发（跟随系统本地时间 06:00 ~ 18:00）。
- * 只覆盖变量，结构与布局完全复用夜间主题。
+ * 由 <html data-theme="night"> 触发（18:00 ~ 次日 06:00）。
+ * 只覆盖变量，结构完全复用。
  */
-html[data-theme="day"] {
-  /*
-   * 页面底色的兜底值（真正生效的是下面的「底图色板」）
-   *
-   * iOS Safari 浏览器模式下，文档只能渲染在布局视口里，
-   * 上下两条带由 Safari 拿**页面底色**去补，
-   * 所以这个色必须贴着当前底图的色调 —— 见下方 html[data-basemap=*]。
-   */
-  --bg-base: #e8eef7;
-  --bg-surface: #ffffff;
-  --bg-surface-hover: #f1f5f9;
-  --bg-overlay: rgba(255, 255, 255, 0.88);
-  --border: rgba(15, 23, 42, 0.1);
-  --border-strong: rgba(15, 23, 42, 0.18);
-  --text: #0f172a;
-  --text-muted: #475569;
-  --text-dim: #64748b;
-  --accent: #2563eb;
-  --accent-hover: #1d4ed8;
-  --warning: #b45309;
-  --danger: #dc2626;
-  --shadow: 0 4px 24px rgba(15, 23, 42, 0.14);
+html[data-theme="night"] {
+  --paper: rgba(20, 22, 26, 0.95);
+  --paper-2: rgba(31, 34, 40, 0.95);
+  --paper-3: rgba(40, 44, 52, 0.95);
+  --ink: #e8eaed;
+  --ink-2: #a6acb5;
+  --ink-3: #767d87;
+  --rule: rgba(255, 255, 255, 0.1);
+  --rule-2: rgba(255, 255, 255, 0.2);
 
-  color-scheme: light;
+  --accent: #7aa9e0;
+  --accent-2: #9cc3ee;
+  --accent-tint: rgba(122, 169, 224, 0.14);
 
-  --attrib-bg: rgba(255, 255, 255, 0.82);
+  --danger: #e08170;
+  --danger-tint: rgba(224, 129, 112, 0.12);
+  --warn: #d6a75a;
 
-  --danger-soft-bg: rgba(220, 38, 38, 0.08);
-  --danger-soft-border: rgba(220, 38, 38, 0.32);
-  --danger-text: #b91c1c;
+  --bg-base: #1b1e22;
 
-  --panel-solid: rgba(255, 255, 255, 0.97);
-  --surface-solid: rgba(255, 255, 255, 0.97);
-
-  /* 地图图标按钮底色（白天主题：20% 半透明白 → 不透明白） */
-  --icon-btn-bg: rgba(255, 255, 255, 0.2);
-  --icon-btn-bg-solid: #ffffff;
-
-  --maplibre-ctrl-bg: rgba(255, 255, 255, 0.92);
-  --maplibre-ctrl-bg-hover: #f1f5f9;
-  --maplibre-ctrl-text-color: #334155;
-  --maplibre-ctrl-text-color-hover: #0f172a;
-  --maplibre-ctrl-border-radius: 6px;
-  --maplibre-ctrl-icon-color: #64748b;
-  --maplibre-ctrl-icon-color-hover: #0f172a;
+  --on-accent: #15171b;
+  color-scheme: dark;
 }
 
-/* ===== 底图色板 =====
- *
- * 页面根背景色（--bg-base）跟的是**底图**，不是昼夜主题。
- *
- * 原因（iPhone 真机截图像素实测）：
- * - Safari 浏览器模式下，文档只渲染在布局视口里：
- *   状态栏下沿（CSS 61.7px）→ 底部工具栏上沿（CSS 776.7px），中间 715px 是地图；
- * - 上下两条带不在文档渲染范围内，Safari 拿**页面根背景色**补 ——
- *   实测那两条带的像素是 #E9EDF6 / #E9EDF8，正好等于当时的 --bg-base（#e8eef7）。
- *
- * 所以这个色必须贴着当前底图的色调：
- * 卫星影像本身是暗的，页面底色也必须是暗的，
- * 否则上下两条带就是刺眼的白边 —— 用卫星影像时最明显。
- * 矢量底图是近白的纸面 + 淡蓝水面，取浅蓝灰；
- * 地形晕渲是浅绿粉彩，取浅灰绿。
- *
- * 放在昼夜主题块之后：特异性相同，按源码顺序后者生效。
- * 取值与 lib/map/basemaps.ts 的 BASEMAP_BROWSER_COLOR 保持一致。
- */
-html[data-basemap="imagery"] {
-  --bg-base: #68755e;
-}
+/* ==========================================================================
+   2. 底图色板
+   ==========================================================================
+   页面根背景色（--bg-base）跟的是**底图**，不是昼夜主题。
 
+   原因（iPhone 真机截图像素实测）：
+   Safari 浏览器模式下文档只渲染在布局视口里，状态栏下沿与底部工具栏上沿
+   之间那两条带不在文档渲染范围内，Safari 拿**页面根背景色**去补。
+   卫星影像本身是暗的，页面底色也必须暗，否则上下两条带就是刺眼的白边。
+
+   取值与 lib/map/basemaps.ts 的 BASEMAP_BROWSER_COLOR 保持一致。
+   放在昼夜主题块之后：特异性相同，按源码顺序后者生效。
+   ========================================================================== */
+
+html[data-basemap="imagery"],
 html[data-basemap="esri"] {
   --bg-base: #68755e;
 }
@@ -161,7 +134,10 @@ html[data-basemap="hillshade"] {
   --bg-base: #e6ece9;
 }
 
-/* ===== Reset ===== */
+/* ==========================================================================
+   3. Reset 与页面骨架
+   ========================================================================== */
+
 *,
 *::before,
 *::after {
@@ -179,31 +155,36 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
+body {
+  font-family: var(--font);
+  background: var(--bg-base);
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  transition: background-color var(--theme-fade), color var(--theme-fade);
+}
+
 /**
  * 触摸交互基础
  *
  * touch-action: manipulation 去掉移动浏览器点击按钮时的 300ms 延迟，
- * 同时避免双击缩放；-webkit-tap-highlight-color 去掉点击时的蓝色方块。
+ * 同时避免双击缩放。
  */
 button,
 a,
 input,
 textarea,
 select,
-[role="button"],
-.service-list-item,
-.service-tab {
+[role="button"] {
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
 
-body {
-  font-family: -apple-system, "Noto Sans CJK SC", "Microsoft YaHei",
-    "PingFang SC", sans-serif;
-  background: var(--bg-base);
-  color: var(--text);
-  line-height: 1.5;
-  -webkit-font-smoothing: antialiased;
+button {
+  font: inherit;
+  color: inherit;
+  margin: 0;
 }
 
 a {
@@ -211,7 +192,17 @@ a {
   text-decoration: none;
 }
 
-/* ===== 主页面 ===== */
+/* 焦点环：规范要求永不 outline:none */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+/* ==========================================================================
+   4. 主页面 / 地图容器
+   ========================================================================== */
+
 .page-main {
   position: relative;
   width: 100%;
@@ -220,7 +211,6 @@ a {
   overflow: hidden;
 }
 
-/* ===== 地图容器 ===== */
 .map-container {
   position: relative;
   width: 100%;
@@ -230,22 +220,11 @@ a {
 /**
  * 地图画布：固定定位，铺满整个 web view
  *
- * 为什么不用流式布局：iOS Safari 26 的底部工具栏是**浮在页面之上**的，
- * 页面用 100dvh 只能铺到工具栏上沿，下方会露出 html/body 的背景色 ——
- * 在 iPhone 上就是地图底下那条突兀的白边。
+ * iOS Safari 26 的底部工具栏浮在页面之上，页面用 100dvh 只能铺到工具栏上沿，
+ * 下方会露出 html/body 的背景色。fixed 元素的包含块是**可见区**，
+ * 所以 height:100% 同样到不了屏幕底部；100lvh（大视口高度）才能铺满。
  *
- * 高度为什么是 100lvh 而不是 100%：
- * iOS Safari 里 fixed 元素的包含块是**可见区**（不是布局视口），
- * 所以 height: 100% 同样只到工具栏上沿，白边依旧在。
- * 100lvh 是「大视口高度」= 浏览器 UI 收起时的视口高度 = 整个 web view，
- * 画布一路铺到屏幕底部，工具栏上方就没有空隙了。
- * 桌面端 lvh 与 100% 相等，观感不变。
- *
- * 祖先链上没有 transform / filter / contain，
- * 固定定位的包含块就是视口，.page-main 的 overflow: hidden 裁不到它。
- *
- * 控件不受影响：它们仍然待在 .map-container（100dvh）里定位，
- * 相对可见区摆放，不会被 Safari 工具栏压住。
+ * 控件不受影响：它们仍在 .map-container（100dvh）里定位，相对可见区摆放。
  */
 .map-canvas {
   position: fixed;
@@ -256,11 +235,12 @@ a {
   height: 100lvh;
 }
 
-.map-canvas canvas {
-  outline: none;
+.map-canvas canvas:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 
-/* Safari 浏览器栏使用底图背景色，网页顶部用渐变衔接地图。 */
+/* Safari 浏览器栏使用底图背景色，网页顶部用渐变衔接地图 */
 html[data-ios-browser="true"] .map-container::after {
   content: "";
   position: fixed;
@@ -275,9 +255,9 @@ html[data-ios-browser="true"] .map-container::after {
  * 可见区高度探针
  *
  * iOS Safari 的工具栏浮在页面上方，布局视口比可见区高出一截，
- * 地图铺满后视觉重心会偏低。用一个 100dvh 的隐藏元素量出可见高度，
- * 与画布高度（布局视口）的差值交给 MapLibre 的 padding.bottom，
- * 把地图焦点顶回可见区中央。同步逻辑见 map-view.tsx。
+ * 地图铺满后视觉重心会偏低。用 100dvh 的隐藏元素量出可见高度，
+ * 与画布高度（布局视口）的差值交给 MapLibre 的 padding.bottom。
+ * 同步逻辑见 map-view.tsx。
  */
 .map-viewport-probe {
   position: fixed;
@@ -289,94 +269,892 @@ html[data-ios-browser="true"] .map-container::after {
   visibility: hidden;
 }
 
-/* MapLibre 控件微调 */
+/* ==========================================================================
+   5. 加载 / 错误状态
+   ========================================================================== */
 
-/* 版权信息在左下角，深色适配（天地图要求必须展示，不能隐藏） */
-.maplibregl-ctrl-bottom-left {
+.map-loading {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  background: var(--bg-base);
   z-index: 20;
+  color: var(--ink-2);
+  font-size: 13px;
 }
 
-.maplibregl-ctrl-attrib,
-.maplibregl-ctrl-attrib.maplibregl-compact {
-  background: var(--attrib-bg);
-  color: var(--text-muted);
-  font-size: 11px;
-  border-radius: 6px;
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
+.map-loading-spinner {
+  width: 34px;
+  height: 34px;
+  border: 2px solid var(--rule-2);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
 }
 
-.maplibregl-ctrl-attrib a,
-.maplibregl-ctrl-attrib a:visited {
-  color: var(--text-muted);
+.map-error {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: min(420px, calc(100vw - 32px));
+  padding: 14px 16px;
+  background: var(--paper);
+  border: 1px solid var(--rule-2);
+  border-left: 2px solid var(--danger);
+  border-radius: var(--r-panel);
+  z-index: 30;
+  font-size: 13px;
+  color: var(--ink-2);
 }
 
-/* 折叠成 ⓘ 按钮时的底色 */
-.maplibregl-ctrl-attrib-button,
-.maplibregl-ctrl-attrib.maplibregl-compact-show .maplibregl-ctrl-attrib-button {
-  background-color: var(--attrib-bg);
+.map-error strong {
+  color: var(--danger);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ==========================================================================
+   6. 通用控件
+   ========================================================================== */
+
+/* ---- 图标按钮 34×34（移动端 40×40），1px 边框 + 4px 圆角 ---- */
+.ibtn {
+  width: var(--icon-btn-size);
+  height: var(--icon-btn-size);
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid var(--rule-2);
+  border-radius: var(--r-ctl);
+  background: var(--paper);
+  color: var(--ink);
+  cursor: pointer;
+  transition: background var(--t-fast), border-color var(--t-fast),
+    color var(--t-fast);
+}
+
+.ibtn:not(.is-on):hover:not(:disabled) {
+  background: var(--paper-2);
+}
+
+.ibtn:disabled {
+  opacity: 0.34;
+  cursor: not-allowed;
+}
+
+/* 「当前启用」= 实心强调色（右下角工具箱表示面板正在打开） */
+.ibtn.is-on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+
+/* ghost：无边框无底色（面板头部的关闭按钮） */
+.ibtn--ghost {
+  width: 28px;
+  height: 28px;
+  border-color: transparent;
+  background: transparent;
+}
+
+.ibtn svg {
+  width: var(--icon-size);
+  height: var(--icon-size);
+  /* 描边不覆写：Tabler 原生 2px，全应用一致（见 lib/icons.tsx） */
+}
+
+/* ---- 语义色点（台风 / 限飞区共用，取代旧的 .typhoon-dot / .nfz-dot） ---- */
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--c, var(--ink-3));
+  display: inline-block;
+  flex: 0 0 auto;
+}
+
+/* ==========================================================================
+   7. 桌面：右上四行折叠工具条
+   ==========================================================================
+   第 1 行 投影（互斥）/ 第 2 行 底图（互斥）
+   第 3 行 道路标注（单开关）/ 第 4 行 3D 地形（单开关 + 夸张滑块紧贴其左侧）
+
+   展开时选项从触发按钮**左侧**铺开，整列右边缘始终对齐。
+   ========================================================================== */
+
+.map-toolbar {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: flex-end;
+}
+
+.toolbar-row {
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+/* 收起状态下完全不占位 */
+.toolbar-options {
+  display: none;
+  align-items: center;
+  gap: 6px;
+}
+
+/* 先聚焦触发按钮，随后可正向 Tab 进入左侧的选项。 */
+.toolbar-row.is-open .toolbar-options,
+.toolbar-row:focus-within:has(:focus-visible) .toolbar-options {
+  display: flex;
+}
+
+.toolbar-trigger {
+  position: relative;
+  flex: none;
+  width: var(--trigger-size);
+  height: var(--trigger-size);
 }
 
 /**
- * 夜间主题下 MapLibre 自带的 ⓘ 图标是黑色的（SVG 内联在 maplibre-gl.css 里），
- * 放在深色底上会看不见，这里换成浅色描边版本。
+ * 工具栏里的「当前启用」用**图标着色**表达，不用实底蓝块
+ *
+ * 实底蓝在右下角那一列已经表示「该面板正在打开」，
+ * 右上角再复用同一套语义会让人分不清两处按钮的区别。
  */
-html[data-theme="night"] .maplibregl-ctrl-attrib-button {
-  background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 20 20' fill='none' stroke='%23e2e8f0' stroke-width='1.3'%3E%3Ccircle cx='10' cy='10' r='6'/%3E%3Ccircle cx='10' cy='6.8' r='0.9' fill='%23e2e8f0' stroke='none'/%3E%3Cpath d='M10 9.4V13.4' stroke-linecap='round'/%3E%3C/svg%3E");
+.toolbar-trigger[aria-pressed="false"] { color: var(--ink-3); }
+
+.map-toolbar .ibtn.is-on {
+  background: var(--paper);
+  border-color: var(--rule-2);
+  color: var(--accent);
 }
 
-/* ===== 左下角控件组 =====
+.map-toolbar .ibtn.is-on:hover:not(:disabled) {
+  background: var(--paper-2);
+  color: var(--accent);
+}
+
+/* ---- 地形夸张滑块：浮在「3D 地形」行触发按钮紧左侧 ---- */
+.tslider {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: var(--trigger-size);
+  padding: 0 10px;
+  border: 1px solid var(--rule-2);
+  border-radius: var(--r-ctl);
+  background: var(--paper);
+}
+
+/* 3D 地形关掉时滑块一并置灰（没有可拉伸的对象） */
+.tslider.is-off {
+  opacity: 0.42;
+}
+
+.tslider svg {
+  width: 14px;
+  height: 14px;
+  color: var(--ink-3);
+  flex: 0 0 auto;
+}
+
+.tslider input[type="range"] {
+  width: 96px;
+  height: 18px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.tslider input[type="range"]:disabled {
+  cursor: not-allowed;
+}
+
+.tslider output {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--ink-2);
+  width: 5ch;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/**
+ * 整宽版滑块（移动端「视图」抽屉里用）
  *
- * 比例尺在上、版权 ⓘ 在下，竖排一组。
- *
- * 位置与右下角那一列（.map-bottom-right）对称，方便一眼定位。
+ * 同一个组件、同一套 DOM，只差这一条：轨道吃掉剩余宽度，
+ * 读数靠右。规范 §6.2 要求「地形夸张滑块整宽、紧跟 3D 地形开关下方」，
+ * 不再是桌面那种 104px 横挤的形态。
  */
+.tslider--block {
+  width: 100%;
+}
+
+.tslider--block input[type="range"] {
+  min-width: 0;
+  height: 32px;
+  flex: 1;
+  width: auto;
+}
+
+/* ==========================================================================
+   8. 面板外壳（桌面卡片 / 移动抽屉共用）
+   ==========================================================================
+   头部契约（四个面板统一）：标题 + 摘要行 + 右侧操作组
+   操作组从右往左：清除 → 刷新 → 关闭；关闭永远是组内最右，ghost 样式。
+   ========================================================================== */
+
+.pn {
+  background: var(--paper);
+  border: 1px solid var(--rule-2);
+  border-radius: var(--r-panel);
+  color: var(--ink);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  transition: background-color var(--theme-fade), border-color var(--theme-fade),
+    color var(--theme-fade);
+}
+
+/* 头部：标题 + 摘要 + 操作组 */
+.pn-head {
+  flex: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 3px 8px;
+  padding: 14px 16px 12px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.pn-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  line-height: 1.3;
+}
+
+.pn-meta {
+  grid-column: 1 / -1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  color: var(--ink-3);
+  line-height: 1.4;
+}
+
+.pn-head-acts {
+  display: flex;
+  gap: 4px;
+  flex: 0 0 auto;
+  /* 与标题基线视觉对齐：头部 padding 12px 下沿，按钮组顶到与标题齐 */
+  margin: -7px -6px -7px 0;
+  align-items: center;
+}
+
+/* 面板主体：可滚动 */
+.pn-head-acts .ibtn:last-child {
+  min-width: 36px;
+  min-height: 36px;
+}
+
+.pn-body {
+  min-height: 0;
+  overflow-wrap: anywhere;
+  padding: 14px 16px 16px;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  /* 列表滚到底不要带动地图 / 触发页面回弹 */
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scrollbar-color: var(--rule-2) transparent;
+}
+
+.pn-body::-webkit-scrollbar {
+  width: 6px;
+}
+
+.pn-body::-webkit-scrollbar-thumb {
+  background: var(--rule-2);
+  border-radius: 3px;
+}
+
+.pn-body::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* ---- 分区 ---- */
+.service-content {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.sec {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* 分区标题：11.5px / 600 / ink-3 + 右侧延伸发丝线到面板边 */
+.sec-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--ink-3);
+}
+
+.sec-label::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--rule);
+}
+
+/* ==========================================================================
+   9. 表单控件
+   ========================================================================== */
+
+/* ---- 输入框：36px 高，paper-2 底 + 1px 边 + 4px 圆角 ---- */
+.field {
+  width: 100%;
+  height: var(--field-h);
+  padding: 0 10px;
+  font-family: var(--font);
+  font-size: 14px;
+  color: var(--ink);
+  background: var(--paper-2);
+  border: 1px solid var(--rule);
+  border-radius: var(--r-ctl);
+  transition: border-color var(--t-fast), background var(--t-fast);
+}
+
+.field::placeholder {
+  color: var(--ink-3);
+}
+
+/**
+ * 去掉 search 输入框的原生清除叉
+ *
+ * 面板头部的垃圾桶才是「清除」的唯一入口（规范 §5.1 把清除按钮统一提到了头部）。
+ * 输入框再自带一个 ×，同一个面板里就有两个含义重叠的清除控件，
+ * 而且它只在有内容时出现，位置还会把文字挤动。
+ */
+.field::-webkit-search-cancel-button,
+.field::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.field:focus {
+  border-color: var(--accent);
+  background: var(--paper);
+}
+
+.field-row {
+  align-items: center;
+  flex-wrap: wrap;
+  display: flex;
+  gap: 8px;
+}
+
+.field-row .field {
+  flex: 1;
+  min-width: 0;
+}
+
+/* ---- 按钮：34px 高（主操作 38px），1px 边 + 4px 圆角 ---- */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: var(--btn-h);
+  padding: 0 12px;
+  font-size: 13px;
+  font-family: var(--font);
+  border: 1px solid var(--rule-2);
+  border-radius: var(--r-ctl);
+  background: var(--paper);
+  color: var(--ink);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background var(--t-fast), border-color var(--t-fast),
+    color var(--t-fast);
+}
+
+.btn:hover:not(:disabled) {
+  background: var(--paper-2);
+}
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.btn svg {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
+}
+
+/* 主按钮：实心强调色，无渐变 */
+.btn--primary {
+  height: 38px;
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+
+.btn--primary:hover:not(:disabled) {
+  background: var(--accent-2);
+  border-color: var(--accent-2);
+}
+
+/* 加载中：按钮内 14px 旋转图标 */
+.btn.is-busy svg {
+  animation: spin 0.9s linear infinite;
+}
+
+/* ---- 页签：下划线式 ---- */
+.tabs {
+  display: flex;
+  gap: 0;
+  border-bottom: 1px solid var(--rule);
+  flex: 0 0 auto;
+}
+
+.tabs button {
+  border: 0;
+  background: transparent;
+  padding: 10px 2px;
+  margin-right: 20px;
+  font-size: 13.5px;
+  color: var(--ink-3);
+  cursor: pointer;
+  position: relative;
+  transition: color var(--t-fast);
+}
+
+.tabs button:hover {
+  color: var(--ink-2);
+}
+
+.tabs button[aria-selected="true"] {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.tabs button[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  background: var(--accent);
+}
+
+/* ---- 开关：38×22 胶囊 ---- */
+.tgl {
+  width: 38px;
+  height: 22px;
+  border-radius: 11px;
+  border: 1px solid var(--rule-2);
+  background: var(--paper-2);
+  position: relative;
+  cursor: pointer;
+  flex: 0 0 auto;
+  padding: 0;
+}
+
+.tgl::before {
+  content: "";
+  position: absolute;
+  inset: -10px -2px;
+}
+
+.tgl:disabled,
+.chip:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.tgl::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--ink-3);
+  transition: transform 160ms ease, background 160ms ease;
+}
+
+.tgl[aria-pressed="true"] {
+  background: var(--accent-tint);
+  border-color: var(--accent);
+}
+
+.tgl[aria-pressed="true"]::after {
+  transform: translateX(16px);
+  background: var(--accent);
+}
+
+/* 开关行：标签 + 右侧开关 */
+.switchrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 0;
+}
+
+.switchrow > span {
+  font-size: 13.5px;
+}
+
+/* ---- chip 组（移动端「视图」抽屉里的投影 / 底图） ---- */
+.chips {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.chip {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 5px;
+  height: 36px;
+  padding: 0 3px;
+  font-size: 13px;
+  font-family: var(--font);
+  border: 1px solid var(--rule-2);
+  border-radius: var(--r-ctl);
+  background: var(--paper);
+  color: var(--ink-2);
+  cursor: pointer;
+  transition: background var(--t-fast), border-color var(--t-fast),
+    color var(--t-fast);
+}
+
+.chip svg {
+  width: 14px;
+  height: 14px;
+}
+
+.chip[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-tint);
+  font-weight: 600;
+}
+
+/* ==========================================================================
+   10. 列表（统一两行式契约）
+   ==========================================================================
+   ┌────────────────────────────────────────┐
+   │ 主标题  副标题(弱化)          [状态徽标] │
+   │ ● 等级 · 类型 · 生效期                  │
+   └────────────────────────────────────────┘
+   ========================================================================== */
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.list > li {
+  border-bottom: 1px solid var(--rule);
+}
+
+/* 最后一行无线 */
+.list > li:last-child {
+  border-bottom: 0;
+}
+
+.row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--row-min-h);
+  padding: 9px 0;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  text-align: left;
+  color: inherit;
+  font-family: var(--font);
+}
+
+.row:hover .row-title {
+  color: var(--accent);
+}
+
+.row-main {
+  flex: 1;
+  min-width: 0;
+  display: block;
+  text-align: left;
+}
+
+.row-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink);
+  line-height: 1.35;
+  transition: color var(--t-fast);
+}
+
+/* 副标题：跟在主标题后，用空格分隔（不加分隔符） */
+.row-title .sub {
+  flex-shrink: 0;
+  max-width: 45%;
+  font-weight: 400;
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+
+.row-meta {
+  display: flex;
+  font-variant-numeric: tabular-nums;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--ink-3);
+  margin-top: 2px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+/**
+ * 选中态：整行 accent-tint 底 + 左侧 2px accent 竖条
+ *
+ * 竖条用 ::before 伪元素画，不是阴影（规范明确「不用阴影表达层级」）。
+ */
+.row-meta time,
+.reading {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.row.is-on {
+  position: relative;
+  background: var(--accent-tint);
+}
+
+.row.is-on::before {
+  content: "";
+  position: absolute;
+  /* 落在面板内边距里（.pn-body 左右 16px），视觉上贴着面板左缘 */
+  left: -10px;
+  top: 8px;
+  bottom: 8px;
+  width: 2px;
+  background: var(--accent);
+  border-radius: 1px;
+}
+
+/* 状态徽标 */
+.badge {
+  margin-left: auto;
+  font-size: 11px;
+  line-height: 1;
+  padding: 3px 6px;
+  border-radius: 3px;
+  background: var(--accent-tint);
+  color: var(--accent);
+  font-weight: 600;
+  flex: 0 0 auto;
+}
+
+/* ==========================================================================
+   11. 提示 / 错误 / 空态 / 加载
+   ========================================================================== */
+
+.hint {
+  font-size: 12px;
+  color: var(--ink-3);
+  line-height: 1.5;
+  margin: 0;
+}
+
+/* 错误条：左侧 2px danger 竖条 + danger-tint 底，不用红底红框块 */
+.err {
+  font-size: 13px;
+  color: var(--danger);
+  line-height: 1.5;
+  margin: 0;
+  padding: 8px 8px 8px 10px;
+  background: var(--danger-tint);
+  border-left: 2px solid var(--danger);
+}
+
+/* 空态：前置 14px 短横线，文案要指出下一步动作 */
+.empty {
+  font-size: 13px;
+  color: var(--ink-3);
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  line-height: 1.5;
+}
+
+.empty::before {
+  content: "";
+  width: 14px;
+  height: 1px;
+  background: var(--rule-2);
+  flex: 0 0 auto;
+}
+
+/* 列表级加载：一行「正在查询…」 */
+.busy {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.busy svg {
+  width: 12px;
+  height: 12px;
+  animation: spin 0.9s linear infinite;
+}
+
+/* 摘要行：一行，12.5px，关键数字用 <b> 提到 ink */
+.sumline {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12.5px;
+  color: var(--ink-2);
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.sumline b {
+  font-weight: 600;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.sumline > span:last-child {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* 警告文案（限飞区视野被截断等） */
+.warn {
+  color: var(--warn);
+}
+
+/* 独立于按钮的加载指示（行内 spinner） */
+.icon-spin {
+  animation: spin 1s linear infinite;
+}
+
+/* ==========================================================================
+   12. 桌面：面板定位
+   ========================================================================== */
+
+.pn--desktop {
+  position: absolute;
+  left: 16px;
+  top: 16px;
+  width: 352px;
+  /* 兼顾长结果列表和常驻的比例尺、版权入口。 */
+  max-height: calc(100% - 120px);
+  z-index: 25;
+}
+
+/* 面板内的页签区：与主体共用滚动容器，页签固定在顶部 */
+.pn-tabs {
+  padding: 0 16px;
+  flex: 0 0 auto;
+}
+
+/* ==========================================================================
+   13. 桌面：左下角（比例尺 + 版权 ⓘ）
+   ========================================================================== */
+
 .map-bottom-left {
   position: absolute;
-  left: 12px;
+  left: 16px;
   bottom: 16px;
-  z-index: 35;
+  z-index: 20;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 8px;
-  /*
-   * MapLibre 的控件容器是 pointer-events: none，
-   * 自绘控件必须自己把事件接回来，否则点击会穿透到地图。
-   */
+  gap: 10px;
+  /* 容器本身不吃事件，子元素各自接回来，否则点击会穿透到地图 */
   pointer-events: none;
 }
 
-/* ===== 比例尺 =====
- *
- * 刻意**不用任何背景色**：比例尺是压在瓦片上的浮层，
- * 一块不透明底会把卫星影像 / 矢量地图切成一块「补丁」，
- * 看起来像地图坏了一块。
- *
- * 结构是「数值在上、刻度尺在下」：
- * 刻度尺是一根横线 + 两端竖线 + 中间竖线，长度随缩放变化，
- * 但代表的距离始终是 1/2/5 × 10ⁿ 这种好读的整数。
- *
- * 底图深浅不可控（卫星影像很深、矢量底图很浅），
- * 而 UI 的昼夜主题跟底图对不上，所以刻度线和数值固定用白色 + 暗色描边，
- * 这样压在任何底图上都能看清。
- */
+/* ---- 比例尺：数值在上、刻度在下 ---- */
 .map-scale {
+  padding: 3px 6px 5px;
+  background: var(--paper);
+  border-radius: var(--r-ctl);
   pointer-events: none;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 2px;
+  gap: 3px;
 }
 
 .map-scale-label {
-  color: #ffffff;
+  font-family: var(--mono);
   font-size: 11px;
-  font-weight: 600;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
   line-height: 1.2;
-  text-shadow:
-    0 0 3px rgba(0, 0, 0, 0.9),
-    0 1px 2px rgba(0, 0, 0, 0.75);
+  /* 底图深浅不可控，压一层浅色描边保证任何底图上都读得清 */
 }
 
 .map-scale-ruler {
@@ -384,40 +1162,19 @@ html[data-theme="night"] .maplibregl-ctrl-attrib-button {
   overflow: visible;
 }
 
-/* 刻度线：白色 + 暗色光晕，保证深色卫星影像上也看得清 */
 .map-scale-ruler line {
-  stroke: #ffffff;
+  stroke: var(--ink-2);
   stroke-width: 1.5;
   stroke-linecap: round;
-  filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.9));
 }
 
-/* ===== 版权信息开关（左下角 ⓘ，自定义实现） =====
- *
- * 默认只显示一枚 ⓘ 圆钮，点开才显示完整版权声明；
- * 再点一次（或点展开后的 ×）收起。
- *
- * 圆角与项目其它地图按钮（.icon-btn / .map-locate-btn）保持一致，
- * 都用 var(--radius) 圆角矩形 —— 之前这里是 50% 的正圆，
- * 展开后和版权面板（圆角矩形）放在一起会显得边框形状不统一。
- *
- * 展开方向：**向右**弹出，不向上。
- * 版权面板如果留在文档流里（向上把这一列撑开），
- * 左下角整列就会变高，比例尺被顶得往上跑；
- * 改成绝对定位浮在 ⓘ 右侧，这一列的高度始终只有按钮那么高，
- * 比例尺的位置一动不动。
- */
+/* ---- 版权信息开关 ⓘ ---- */
 .map-copyright {
-  /* 面板要贴着 ⓘ 右边展开，这里是它的定位参照 */
   position: relative;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 4px;
-  /*
-   * 父容器 .map-bottom-left 是 pointer-events: none，
-   * 这里把事件接回来，否则点击会直接穿透到地图，ⓘ 永远点不动。
-   */
   pointer-events: auto;
 }
 
@@ -425,37 +1182,38 @@ html[data-theme="night"] .maplibregl-ctrl-attrib-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
+  width: 30px;
+  height: 30px;
   padding: 0;
-  /* 与右上角工具栏、左下角其它图标同一套底色 */
-  background: var(--icon-btn-bg);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  color: var(--text-muted);
+  background: var(--paper);
+  border: 1px solid var(--rule-2);
+  border-radius: var(--r-ctl);
+  color: var(--ink-2);
   cursor: pointer;
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
-  transition: all var(--transition);
+  transition: background var(--t-fast), border-color var(--t-fast),
+    color var(--t-fast);
 }
 
 .map-copyright-button:hover {
-  color: var(--text);
-  border-color: var(--border-strong);
-  background: var(--icon-btn-bg-solid);
+  color: var(--ink);
+  background: var(--paper-2);
+}
+
+.map-copyright-button svg {
+  width: 16px;
+  height: 16px;
 }
 
 /**
- * 版权面板：绝对定位，浮在 ⓘ 按钮右侧
+ * 版权面板：绝对定位浮在 ⓘ **右侧**
  *
- * - left: calc(100% + 8px)：紧挨着 ⓘ 右边，留 8px 间隙
- * - bottom: 0：底边与 ⓘ 对齐，面板向上展开
- *   （屏幕底部还压着移动端抽屉，往下展开会顶出可视区）
- * - width: max-content：绝对定位元素的可用宽度受限于父容器那 26px 的宽度，
- *   不显式给宽度的话文字会被挤成「一个单词一行」；
- *   用 max-content 取自然宽度，再由 max-width 限制换行宽度。
+ * 如果留在文档流里向上撑开，左下角这一列就会变高，比例尺被顶得往上跑。
+ * width: max-content —— 绝对定位元素的可用宽度受限于父容器那 30px，
+ * 不给宽度的话文字会被挤成「一个单词一行」。
  */
 .map-copyright-body {
+  overflow: auto;
+  max-height: min(280px, 30dvh);
   position: absolute;
   left: calc(100% + 8px);
   bottom: 0;
@@ -464,19 +1222,26 @@ html[data-theme="night"] .maplibregl-ctrl-attrib-button {
   display: flex;
   align-items: flex-start;
   gap: 6px;
-  padding: 0.375rem 0.5rem;
-  background: var(--attrib-bg);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  color: var(--text-muted);
+  padding: 8px 10px;
+  background: var(--paper);
+  border: 1px solid var(--rule-2);
+  border-radius: var(--r-ctl);
+  color: var(--ink-2);
   font-size: 11px;
   line-height: 1.5;
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
 }
 
 .map-copyright-text {
   flex: 1;
+}
+
+.map-copyright-text details {
+  margin-top: 4px;
+}
+
+.map-copyright-text summary {
+  cursor: pointer;
+  color: var(--ink-3);
 }
 
 .viewport-safe-area-probe {
@@ -491,1472 +1256,739 @@ html[data-theme="night"] .maplibregl-ctrl-attrib-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 20px;
-  height: 20px;
+  width: 36px;
+  height: 36px;
   padding: 0;
   background: transparent;
   border: none;
-  border-radius: var(--radius-sm);
-  color: var(--text-muted);
+  border-radius: var(--r-ctl);
+  color: var(--ink-3);
   cursor: pointer;
-  transition: all var(--transition);
+  transition: background var(--t-fast), color var(--t-fast);
 }
 
 .map-copyright-close:hover {
-  color: var(--text);
-  background: var(--bg-surface-hover);
+  color: var(--ink);
+  background: var(--paper-2);
 }
 
-/* ===== 加载 / 错误状态 ===== */
+/* ==========================================================================
+   14. 桌面：右下角（全部功能 + 定位）
+   ========================================================================== */
 
-/* 固定定位：跟地图画布一样铺满布局视口，
- * 加载中的底色不会在 Safari 工具栏上方留出半截空白 */
-.map-loading {
-  position: fixed;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 1rem;
-  background: var(--bg-base);
-  z-index: 20;
-  color: var(--text-muted);
-}
-
-.map-loading-spinner {
-  width: 48px;
-  height: 48px;
-  border: 3px solid var(--border);
-  border-top-color: var(--accent);
-  border-radius: 50%;
-  animation: spin 0.8s linear infinite;
-}
-
-.map-error {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  max-width: 420px;
-  padding: 1rem 1.25rem;
-  background: var(--bg-overlay);
-  border: 1px solid var(--danger);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow);
-  backdrop-filter: blur(8px);
-  z-index: 30;
-  font-size: 0.875rem;
-  color: var(--text-muted);
-}
-
-.map-error strong {
-  color: var(--danger);
-  font-size: 0.9375rem;
-}
-
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-/* ===== 工具栏 ===== */
-.map-toolbar {
-  position: absolute;
-  top: 12px;
-  right: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  align-items: flex-end;
-  z-index: 20;
-}
-
-.switch-group {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  padding: 4px;
-  background: var(--bg-overlay);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow);
-  backdrop-filter: blur(8px);
-}
-
-.switch-group-label {
-  padding: 0 0.5rem;
-  font-size: 0.75rem;
-  color: var(--text-dim);
-  white-space: nowrap;
-}
-
-.switch-btn {
-  padding: 0.375rem 0.75rem;
-  background: transparent;
-  border: none;
-  color: var(--text-muted);
-  font-size: 0.8125rem;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  transition: all var(--transition);
-}
-
-.switch-btn:hover:not(:disabled) {
-  color: var(--text);
-  background: var(--bg-surface-hover);
-}
-
-.switch-btn.active {
-  background: var(--accent);
-  color: #ffffff;
-}
-
-.switch-btn:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-/* ===== 折叠式工具栏行 =====
- *
- * 每行收起时只留一枚触发按钮（显示当前启用项的图标），
- * 展开时本行的选项从触发按钮**左侧**铺开。
- *
- * 触发按钮始终在最右，因此不论展开与否，整列的右边缘都保持对齐。
- */
-.toolbar-row {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 6px;
-}
-
-/* 收起状态下完全不占位 */
-.toolbar-options {
-  display: none;
-  align-items: center;
-  gap: 6px;
-}
-
-.toolbar-row.is-open .toolbar-options {
-  display: flex;
-  animation: toolbar-reveal 0.16s ease;
-}
-
-@keyframes toolbar-reveal {
-  from {
-    opacity: 0;
-    transform: translateX(8px);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0);
-  }
-}
-
-.toolbar-trigger {
-  position: relative;
-  flex: none;
-}
-
-/*
- * 状态小圆点
- *
- * 用于「一行里多个独立开关」的场景（当前是图层行）：
- * 触发图标固定显示「地名标注」，3D 地形另外开着时用小圆点提示。
- */
-.toolbar-indicator {
-  position: absolute;
-  top: 3px;
-  right: 3px;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--accent);
-  /*
-   * 外面套一圈按钮底色，把圆点和按钮背景隔开。
-   * 用 --icon-btn-bg 而不是 --bg-overlay：
-   * 图标按钮的底色已改成半透明的 --icon-btn-bg，
-   * 这里必须跟着用同一个色，否则圆点边缘会浮出一道多余的深色环。
-   */
-  box-shadow: 0 0 0 1px var(--icon-btn-bg);
-}
-
-.icon-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 30px;
-  padding: 0;
-  /* 每个按钮自带独立外观（不再依附于整行的共同框体） */
-  background: var(--bg-overlay);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow);
-  backdrop-filter: blur(8px);
-  color: var(--text-muted);
-  cursor: pointer;
-  transition: all var(--transition);
-}
-
-/*
- * 只让**未选中**的按钮在悬停时变色。
- * :not(.active) 的存在是必要的 —— :not() 采用参数里的特异性，
- * 若不加这一层，hover 的特异性会高于 .icon-btn.active，
- * 鼠标停在「当前启用」按钮上时反而会把它的高亮冲掉。
- */
-.icon-btn:hover:not(:disabled):not(.active) {
-  color: var(--text);
-  background: var(--bg-surface-hover);
-  border-color: var(--border-strong);
-}
-
-.icon-btn.active {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #ffffff;
-}
-
-.icon-btn:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-
-.icon-btn.busy {
-  animation: spin 1s linear infinite;
-}
-
-/* ===== 右上角工具栏按钮 =====
- *
- * 工具栏的图标**不用蓝色实底**：
- *
- * - 地图本身色彩已经很多，一排蓝底方块会显得突兀；
- * - 蓝色实底在右下角那一列已经表示「该面板正在打开」，
- *   右上角再复用同一套语义会让人分不清两处按钮的区别。
- *
- * 改为：
- *
- * - **常态**：半透明底（配合毛玻璃），图标用弱化色；
- * - **悬停 / 本行展开**：底色转为完全不透明 ——
- *   桌面端鼠标移入触发按钮时，本行选项同时铺开，
- *   不透明的底色正好把「当前操作的是这一组」这件事说清楚；
- * - **当前启用**：不再靠蓝底表达，改用 accent 色的图标 + 更亮的边框。
- */
-.map-toolbar .icon-btn {
-  background: var(--icon-btn-bg);
-  border-color: var(--border);
-  color: var(--text-muted);
-}
-
-/* 当前启用项：图标着 accent 色，靠图标而不是底色区分 */
-.map-toolbar .icon-btn.active {
-  background: var(--icon-btn-bg);
-  border-color: var(--border-strong);
-  color: var(--accent);
-}
-
-/* 悬停 → 底色转不透明 */
-.map-toolbar .icon-btn:hover:not(:disabled) {
-  background: var(--icon-btn-bg-solid);
-  border-color: var(--border-strong);
-  color: var(--text);
-}
-
-/* 悬停时若本身是当前启用项，图标仍保持 accent 色（别被上面的规则冲掉） */
-.map-toolbar .icon-btn.active:hover:not(:disabled) {
-  color: var(--accent);
-}
-
-/*
- * 本行展开（桌面端 = 鼠标移入，触摸端 = 点按展开）时整行按钮都是不透明底。
- * 放在 hover 规则之后：两者特异性相同时靠顺序决胜，展开态优先。
- */
-.map-toolbar .toolbar-row.is-open .icon-btn {
-  background: var(--icon-btn-bg-solid);
-  border-color: var(--border-strong);
-}
-
-/* ===== 地形夸张拖动条 =====
- *
- * 挂在「图层」行的展开区里（触发器左侧、两个开关之前）。
- *
- * 外观跟同一行的图标按钮是一套的：
- * 半透明玻璃底 + 一圈细边，尺寸也按 30px（触摸端 40px）对齐，
- * 展开时整行看上去是「一条控制条」，而不是图标里插了块异物。
- *
- * 轨道自绘、thumb 自绘，只为了两件事：
- * 1. 已填充部分用 accent 色。原生 range 在各浏览器里
- *    对「已填充 / 未填充」的取色不一致（Safari 只染左侧），
- *    用 --terrain-fill 画一条渐变最稳；
- * 2. 深色底图 + 毛玻璃的背景下，原生 thumb 会糊在一起看不清。
- */
-.terrain-slider {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 30px;
-  padding: 0 8px;
-  background: var(--icon-btn-bg);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  color: var(--text-muted);
-  transition: all var(--transition);
-  /*
-   * 轨道本身要吃掉指针事件：拖到轨道上的任意一点都应该跳到那个位置，
-   * 不能被行容器的 mouseenter / mouseleave 抢先处理。
-   */
-  cursor: pointer;
-}
-
-/* 行的展开态里，滑块跟着其它按钮一起转不透明底 */
-.map-toolbar .toolbar-row.is-open .terrain-slider {
-  background: var(--icon-btn-bg-solid);
-  border-color: var(--border-strong);
-}
-
-/* 没有开 3D 地形时（或地图还没就绪）置灰 */
-.terrain-slider.is-disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-
-.terrain-slider-range {
-  /*
-   * 触摸端必须显式写 none：
-   * 全局给 input 设的 touch-action: manipulation 允许浏览器接管平移手势，
-   * 手指按住 thumb 横拖时会被判成「拖动页面」，滑块反而不动。
-   */
-  touch-action: none;
-  -webkit-appearance: none;
-  appearance: none;
-  width: 96px;
-  height: 4px;
-  margin: 0;
-  border-radius: 999px;
-  background: linear-gradient(
-    to right,
-    var(--accent) 0%,
-    var(--accent) var(--terrain-fill, 0%),
-    var(--border-strong) var(--terrain-fill, 0%),
-    var(--border-strong) 100%
-  );
-  cursor: pointer;
-}
-
-.terrain-slider-range:disabled {
-  cursor: not-allowed;
-}
-
-/* ---- thumb：Safari / Chrome 各一套伪元素，属性不能合并写 ---- */
-
-.terrain-slider-range::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  appearance: none;
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: #ffffff;
-  border: 2px solid var(--accent);
-  box-shadow: 0 1px 4px rgba(5, 15, 30, 0.45);
-  cursor: grab;
-  transition: transform var(--transition);
-}
-
-.terrain-slider-range::-moz-range-thumb {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: #ffffff;
-  border: 2px solid var(--accent);
-  box-shadow: 0 1px 4px rgba(5, 15, 30, 0.45);
-  cursor: grab;
-  transition: transform var(--transition);
-}
-
-/* 拖动中 / 悬停时把 thumb 略微放大，给出「抓住了」的反馈 */
-.terrain-slider-range:active::-webkit-slider-thumb {
-  transform: scale(1.2);
-  cursor: grabbing;
-}
-
-.terrain-slider-range:active::-moz-range-thumb {
-  transform: scale(1.2);
-  cursor: grabbing;
-}
-
-/* Firefox 的轨道默认有一层内阴影，这里清掉，跟自绘轨道对齐 */
-.terrain-slider-range::-moz-range-track {
-  background: transparent;
-  border: none;
-}
-
-/* 倍率读数：等宽数字，拖动时数字跳动不会把整条滑块挤得左右晃 */
-.terrain-slider-value {
-  min-width: 34px;
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-  font-feature-settings: "tnum";
-  text-align: right;
-  white-space: nowrap;
-  color: var(--text-muted);
-  /* 数字别被选中（拖动时容易变成选文本） */
-  user-select: none;
-  -webkit-user-select: none;
-}
-
-
-/** 独立于按钮的加载指示（用于面板内的行内 spinner） */
-.icon-spin {
-  animation: spin 1s linear infinite;
-}
-
-/* ===== 服务面板 ===== */
-.service-panel {
-  position: absolute;
-  top: 12px;
-  left: 12px;
-  width: 320px;
-  max-height: calc(100% - 24px);
-  display: flex;
-  flex-direction: column;
-  background: var(--bg-overlay);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow);
-  backdrop-filter: blur(10px);
-  z-index: 30;
-  overflow: hidden;
-}
-
-.service-panel-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0.75rem 0.875rem;
-  border-bottom: 1px solid var(--border);
-}
-
-/**
- * 底部抽屉的拖拽把手
- *
- * 桌面端隐藏；移动端显示成一个灰色小横条，
- * 往下拖动可以直接关闭抽屉（iOS 上最顺手的关闭手势）。
- */
-.btn-close.panel-expand {
-  display: none;
-}
-
-.service-panel-grab {
-  display: none;
-  flex: none;
-  height: 22px;
-  touch-action: none;
-  cursor: grab;
-  user-select: none;
-  -webkit-user-select: none;
-}
-
-.service-panel-grab::after {
-  content: "";
-  display: block;
-  width: 38px;
-  height: 4px;
-  margin: 9px auto 0;
-  border-radius: 999px;
-  background: var(--border-strong);
-}
-
-.service-panel-header h3 {
-  font-size: 0.9375rem;
-  font-weight: 600;
-}
-
-.btn-close {
-  width: 24px;
-  height: 24px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: transparent;
-  border: none;
-  color: var(--text-muted);
-  font-size: 1.25rem;
-  line-height: 1;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  transition: all var(--transition);
-}
-
-.btn-close:hover {
-  background: var(--bg-surface-hover);
-  color: var(--text);
-}
-
-.service-tabs {
-  display: flex;
-  gap: 2px;
-  padding: 6px;
-  border-bottom: 1px solid var(--border);
-}
-
-.service-tab {
-  flex: 1;
-  padding: 0.375rem 0.5rem;
-  background: transparent;
-  border: none;
-  color: var(--text-muted);
-  font-size: 0.8125rem;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  transition: all var(--transition);
-}
-
-.service-tab:hover {
-  color: var(--text);
-  background: var(--bg-surface-hover);
-}
-
-.service-tab.active {
-  background: var(--accent);
-  color: #ffffff;
-}
-
-.service-error {
-  margin: 8px 10px 0;
-  padding: 0.5rem 0.625rem;
-  background: var(--danger-soft-bg);
-  border: 1px solid var(--danger-soft-border);
-  border-radius: var(--radius-sm);
-  color: var(--danger-text);
-  font-size: 0.75rem;
-  line-height: 1.4;
-}
-
-.service-panel-body {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  /* 列表滚到底不要带动地图 / 触发页面回弹 */
-  overscroll-behavior: contain;
-  -webkit-overflow-scrolling: touch;
-}
-
-.service-section {
-  display: flex;
-  flex-direction: column;
-  gap: 0.625rem;
-  padding: 0.875rem;
-}
-
-.service-hint {
-  font-size: 0.75rem;
-  color: var(--text-dim);
-  line-height: 1.5;
-}
-
-.service-row {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-}
-
-.service-input {
-  flex: 1;
-  min-width: 0;
-  padding: 0.4375rem 0.625rem;
-  background: var(--bg-base);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  color: var(--text);
-  font-size: 0.8125rem;
-  font-family: inherit;
-  outline: none;
-  transition: border-color var(--transition);
-}
-
-.service-input:focus {
-  border-color: var(--accent);
-}
-
-.service-input::placeholder {
-  color: var(--text-dim);
-}
-
-/** 搜索行尾的「清除结果」按钮 */
-.service-clear-btn {
-  flex: none;
-  border: 1px solid var(--border);
-  background: var(--bg-surface);
-}
-
-.service-clear-btn:hover:not(:disabled) {
-  background: var(--bg-surface-hover);
-}
-
-.service-clear-btn:disabled {
-  opacity: 0.35;
-  cursor: not-allowed;
-}
-
-.service-btn {
-  padding: 0.4375rem 0.75rem;
-  background: var(--bg-surface-hover);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  color: var(--text);
-  font-size: 0.8125rem;
-  font-family: inherit;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: all var(--transition);
-}
-
-.service-btn:hover:not(:disabled) {
-  background: var(--border-strong);
-}
-
-.service-btn.active {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #ffffff;
-}
-
-.service-btn.has-icon {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.service-btn.primary {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #ffffff;
-}
-
-.service-btn.primary:hover:not(:disabled) {
-  background: var(--accent-hover);
-}
-
-.service-btn:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-.service-endpoint {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.service-endpoint-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 0.8125rem;
-  color: var(--text-muted);
-}
-
-.service-endpoint-head .service-btn {
-  padding: 0.25rem 0.5rem;
-  font-size: 0.75rem;
-}
-
-.service-list {
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  max-height: 220px;
-  overflow-y: auto;
-}
-
-/* 滚动条：桌面端做成细窄暗色条，不抢视觉 */
-.service-panel-body,
-.service-list {
-  scrollbar-width: thin;
-  scrollbar-color: var(--border-strong) transparent;
-}
-
-.service-panel-body::-webkit-scrollbar,
-.service-list::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-
-.service-panel-body::-webkit-scrollbar-thumb,
-.service-list::-webkit-scrollbar-thumb {
-  background: var(--border-strong);
-  border-radius: 999px;
-}
-
-.service-panel-body::-webkit-scrollbar-track,
-.service-list::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.service-list-item {
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 0.4375rem 0.5rem;
-  background: var(--bg-surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  color: var(--text);
-  font-size: 0.8125rem;
-  text-align: left;
-  cursor: pointer;
-  transition: all var(--transition);
-}
-
-.service-list-item:hover {
-  background: var(--bg-surface-hover);
-}
-
-.service-list-item span {
-  font-size: 0.75rem;
-  color: var(--text-dim);
-}
-
-.service-summary {
-  padding: 0.375rem 0.5rem;
-  background: var(--bg-surface);
-  border-left: 2px solid var(--accent);
-  border-radius: var(--radius-sm);
-  font-size: 0.8125rem;
-  color: var(--text-muted);
-}
-
-/* 驾车 / 步行的转向步骤 */
-.service-steps {
-  list-style: none;
-  counter-reset: step;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  max-height: 220px;
-  overflow-y: auto;
-  padding-left: 0.25rem;
-}
-
-.service-steps li {
-  counter-increment: step;
-  position: relative;
-  padding: 0.375rem 0.5rem 0.375rem 1.75rem;
-  background: var(--bg-surface);
-  border-radius: var(--radius-sm);
-  font-size: 0.75rem;
-  line-height: 1.5;
-  color: var(--text-dim);
-}
-
-.service-steps li::before {
-  content: counter(step);
-  position: absolute;
-  left: 0.5rem;
-  top: 0.375rem;
-  width: 1rem;
-  height: 1rem;
-  border-radius: 50%;
-  background: var(--bg-surface-hover);
-  color: var(--text-muted);
-  font-size: 0.625rem;
-  line-height: 1rem;
-  text-align: center;
-}
-
-/* ===== 面板头部操作区 ===== */
-.panel-header-actions {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
-
-/* ===== 天气面板 ===== */
-.weather-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.weather-card {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 0.625rem 0.6875rem;
-  background: var(--bg-surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-}
-
-.weather-card-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-}
-
-.weather-card-name {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 0;
-  background: transparent;
-  border: none;
-  color: var(--text);
-  font-size: 0.8125rem;
-  font-family: inherit;
-  font-weight: 600;
-  cursor: pointer;
-  transition: color var(--transition);
-}
-
-.weather-card-name:hover {
-  color: var(--accent);
-}
-
-.weather-card-province {
-  margin-left: 2px;
-  font-weight: 400;
-  font-size: 0.6875rem;
-  color: var(--text-dim);
-}
-
-.weather-loading {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 0.75rem;
-  color: var(--text-dim);
-}
-
-.weather-error {
-  font-size: 0.75rem;
-  color: var(--danger-text);
-}
-
-.weather-now {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.weather-temp {
-  font-size: 1.75rem;
-  font-weight: 600;
-  line-height: 1;
-}
-
-.weather-unit {
-  margin-left: 2px;
-  font-size: 0.875rem;
-  font-weight: 400;
-  color: var(--text-muted);
-}
-
-.weather-desc {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 0.8125rem;
-  color: var(--text-muted);
-}
-
-.weather-metrics {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 4px 10px;
-}
-
-.weather-metrics div {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 6px;
-}
-
-.weather-metrics dt {
-  font-size: 0.6875rem;
-  color: var(--text-dim);
-}
-
-.weather-metrics dd {
-  font-size: 0.75rem;
-  color: var(--text-muted);
-}
-
-.weather-forecast {
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  padding-top: 6px;
-  border-top: 1px solid var(--border);
-}
-
-.weather-forecast li {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 0.75rem;
-  color: var(--text-muted);
-}
-
-.weather-day {
-  min-width: 40px;
-  color: var(--text-dim);
-}
-
-.weather-range {
-  margin-left: auto;
-}
-
-/* ===== 台风面板 ===== */
-.typhoon-summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 0.375rem 0.5rem;
-  background: var(--bg-surface);
-  border-left: 2px solid var(--accent);
-  border-radius: var(--radius-sm);
-  font-size: 0.75rem;
-  color: var(--text-muted);
-}
-
-.typhoon-list .service-list-item.active {
-  background: var(--bg-surface-hover);
-  border-color: var(--accent);
-}
-
-.typhoon-list .service-list-item strong {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.typhoon-badge {
-  padding: 1px 5px;
-  background: var(--danger-soft-bg);
-  border: 1px solid var(--danger-soft-border);
-  border-radius: 999px;
-  font-size: 0.625rem;
-  font-weight: 500;
-  color: var(--danger-text);
-}
-
-.typhoon-dot {
-  display: inline-block;
-  width: 7px;
-  height: 7px;
-  margin-right: 5px;
-  border-radius: 50%;
-  vertical-align: middle;
-}
-
-/* ===== 右下角工具列 =====
- *
- * 四个功能面板入口 + 「定位到当前位置」按钮，共五个竖排，
- * 定位按钮在最下面。
- *
- * 版权信息在左下角，所以右下角空出来放这一列；
- * 移动端底部抽屉会盖住这个位置，所以整列上浮 42px，
- * 停在抽屉底部的留白处。
- */
 .map-bottom-right {
   position: absolute;
-  right: 12px;
+  right: 16px;
   bottom: 16px;
-  z-index: 35;
+  z-index: 20;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
   gap: 8px;
 }
 
-.map-panel-tools {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 8px;
-}
-
-/**
- * 右下角四个面板入口：底色跟右上角工具栏一致（20% 半透明）
- *
- * 只作用于这一列（.map-panel-tools），不影响面板内部的 .icon-btn
- * （那些按钮压在面板的实底上，跟着变透明会看不清）。
- *
- * :not(.active) 是必须的：
- * 「面板已打开」的按钮继续用蓝色实底 —— 这是右下角独有的语义，
- * 不能被这里的半透明底色覆盖掉。
- */
-.map-panel-tools .icon-btn:not(.active) {
-  background: var(--icon-btn-bg);
-}
-
-/* 悬停 → 底色转不透明，跟右上角一致 */
-.map-panel-tools .icon-btn:not(.active):hover:not(:disabled) {
-  background: var(--icon-btn-bg-solid);
-  border-color: var(--border-strong);
-}
-
-/* ===== 定位按钮（右下角最后一枚） =====
- *
- * 位置交给 .map-bottom-right 统一安排，这里只管按钮本身
- * 以及出错时浮在按钮上方的提示。
- */
+/* ---- 定位按钮 ---- */
 .map-locate {
   position: relative;
   display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 6px;
-  pointer-events: none;
-}
-
-.map-locate-btn {
-  pointer-events: auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  /*
-   * 尺寸与 .icon-btn 保持一致（桌面 30px、触摸端 40px），
-   * 否则右下角竖排的五个按钮大小不一，定位按钮会明显突出。
-   */
-  width: 30px;
-  height: 30px;
-  padding: 0;
-  /* 与其它地图图标按钮同一套底色 */
-  background: var(--icon-btn-bg);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  color: var(--text-muted);
-  box-shadow: var(--shadow);
-  backdrop-filter: blur(8px);
-  cursor: pointer;
-  transition: all var(--transition);
-}
-
-.map-locate-btn:hover:not(:disabled) {
-  color: var(--text);
-  background: var(--icon-btn-bg-solid);
-  border-color: var(--border-strong);
-}
-
-.map-locate-btn:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-.map-locate-btn.busy {
-  animation: spin 1s linear infinite;
 }
 
 .map-locate-error {
   pointer-events: auto;
+  position: absolute;
+  right: calc(100% + 8px);
+  bottom: 0;
+  width: max-content;
   max-width: 220px;
-  padding: 0.375rem 0.5rem;
-  background: var(--bg-overlay);
-  border: 1px solid var(--danger-soft-border);
-  border-radius: var(--radius-sm);
-  color: var(--danger-text);
-  font-size: 0.75rem;
+  padding: 8px 10px;
+  background: var(--paper);
+  border: 1px solid var(--rule-2);
+  border-left: 2px solid var(--danger);
+  border-radius: var(--r-ctl);
+  color: var(--danger);
+  font-size: 12.5px;
   line-height: 1.4;
-  box-shadow: var(--shadow);
 }
 
-/** 地图上的当前位置标记 */
+/* ==========================================================================
+   14.5 「全部功能」弹层（桌面右下浮层 / 移动端底部抽屉）
+   ========================================================================== */
+
+/* 桌面：锚在右下两枚按钮上方，右边缘与按钮对齐 */
+.all-menu {
+  transition: background-color var(--theme-fade), border-color var(--theme-fade), color var(--theme-fade);
+  position: absolute;
+  z-index: 42;
+  right: 16px;
+  bottom: calc(16px + var(--icon-btn-size) * 2 + 8px + 8px);
+  width: 346px;
+  max-height: calc(100% - 116px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--paper);
+  border: 1px solid var(--rule-2);
+  border-radius: var(--r-panel);
+}
+
+/* 移动端：从底栏向上展开，与业务抽屉同一停靠位置 */
+.all-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 11px 14px 9px;
+  border-bottom: 1px solid var(--rule-2);
+}
+
+.all-head b {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.all-head span {
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+  color: var(--ink-3);
+}
+
+.all-body {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px 8px 8px;
+}
+
+.all-group {
+  padding: 7px 6px 8px;
+}
+
+.all-group + .all-group {
+  border-top: 1px solid var(--rule);
+}
+
+.all-group h4 {
+  margin: 0 0 3px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  color: var(--ink-3);
+}
+
+.all-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+.all-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 9px 8px;
+  border: 0;
+  border-radius: var(--r-ctl);
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--t-fast), color var(--t-fast);
+}
+
+.all-item:hover {
+  background: var(--paper-2);
+}
+
+.all-item svg {
+  flex: 0 0 auto;
+  width: 17px;
+  height: 17px;
+  color: var(--ink-3);
+  transition: color var(--t-fast);
+}
+
+.all-item .nm {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.all-item[aria-pressed="true"] {
+  color: var(--accent);
+  background: var(--accent-tint);
+}
+
+.all-item[aria-pressed="true"] svg {
+  color: var(--accent);
+}
+
+/* 规划中：不可点，靠灰度与标签区分，不用色块 */
+.all-item--plan {
+  color: var(--ink-3);
+  cursor: default;
+}
+
+.all-item--plan:hover {
+  background: transparent;
+}
+
+.all-item--plan b {
+  margin-left: auto;
+  flex: 0 0 auto;
+  padding: 1px 3px;
+  border: 1px solid var(--rule-2);
+  border-radius: 2px;
+  color: var(--ink-3);
+  font-weight: 400;
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
+}
+
 .map-locate-marker {
   width: 14px;
   height: 14px;
-  border: 3px solid #ffffff;
+  border: 3px solid #fff;
   border-radius: 50%;
   background: var(--accent);
-  box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.25);
+  /* 用 outline 画外圈光晕，不用 box-shadow —— 规范里「不使用阴影」 */
+  outline: 4px solid rgba(31, 78, 140, 0.22);
+  outline-offset: 0;
 }
 
-/* ===== 限飞区面板 ===== */
-.nfz-summary {
+/* ==========================================================================
+   15. 移动端底部工具栏（3 格：视图 / 定位 / 全部）
+   ========================================================================== */
+
+.mobile-tabbar {
+  display: grid;
+  flex: none;
+  order: 2;
+  position: relative;
+  z-index: 45;
+  /* 固定三格：功能再多也不加格，全部收进「全部功能」宫格 */
+  grid-template-columns: repeat(3, 1fr);
+  height: var(--tabbar-h);
+  align-items: start;
+  background: var(--paper);
+  border-top: 1px solid var(--rule-2);
+  /* 让开 home 指示条 */
+  padding: 0 env(safe-area-inset-right) var(--safe-bottom) env(safe-area-inset-left);
+}
+
+.mobile-tabbar button {
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  padding: 8px 2px 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  width: 100%;
+  color: var(--ink-3);
+  font-size: 10.5px;
+  font-family: var(--font);
+  position: relative;
+  transition: color var(--t-fast);
+}
+
+.mobile-tabbar button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.mobile-tabbar button svg {
+  width: 19px;
+  height: 19px;
+}
+
+/* 定位中：图标转圈（定位是一次性动作，没有选中态） */
+.mobile-tabbar button svg.is-busy {
+  animation: spin 1s linear infinite;
+}
+
+.mobile-tabbar button[aria-expanded="true"] {
+  color: var(--accent);
+}
+
+/* 选中项：顶部 2px 短横线 */
+.mobile-tabbar button[aria-expanded="true"]::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 22px;
+  height: 2px;
+  background: var(--accent);
+  border-radius: 0 0 2px 2px;
+}
+
+/*
+ * 定位那一格的包装
+ *
+ * 失败提示要绝对定位在底栏之上，而按钮本身是 grid 单元格里的 flex 项，
+ * 所以外面套一层做定位上下文，提示不参与布局、也不挤动旁边两格。
+ */
+.locate-slot {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+.locate-slot .map-locate-error {
+  right: auto;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  text-align: left;
+}
+
+/* ==========================================================================
+   16. 移动端抽屉（停靠在底部工具栏之上）
+   ========================================================================== */
+
+@keyframes overlay-in {
+  from { opacity: 0; transform: translateY(8px); }
+}
+
+.pn,
+.all-menu {
+  animation: overlay-in var(--t-panel);
+}
+
+.pn-sheet,
+.all-menu--sheet {
+  position: relative;
+  flex: none;
+  order: 1;
+  right: auto;
+  bottom: auto;
+  width: auto;
+  max-height: var(--sheet-max);
+  padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+  border-width: 1px 0 0;
+  border-radius: 12px 12px 0 0;
+  z-index: 40;
+}
+
+.pn-sheet[data-size="half"] {
+  height: 50%;
+}
+
+.pn-sheet[data-size="full"] {
+  height: var(--sheet-max);
+}
+
+.pn-sheet[data-size="peek"] .pn-body {
+  max-height: 66px;
+}
+
+/* 拖拽把手：36×4px 短横线，下拖 64px 关闭 */
+.pn-grab {
+  padding: 9px 0 4px;
+  display: flex;
+  justify-content: center;
+  flex: 0 0 auto;
+  touch-action: none;
+  cursor: grab;
+}
+
+.pn-grab span {
+  width: 36px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--rule-2);
+}
+
+.pn-sheet .pn-head {
+  padding: 4px 16px 10px;
+}
+
+.pn-sheet .pn-head-acts {
+  margin-block: -4px;
+  gap: 0;
+}
+
+.pn-sheet .pn-body:has(.view-rows) {
+  padding-block: 0;
+}
+
+/* 移动端「视图」抽屉的分组行 */
+.view-rows {
+  display: flex;
+  flex-direction: column;
+}
+
+.view-rows .vrow {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.view-rows .vrow:last-child {
+  border-bottom: 0;
+}
+
+.chips--basemaps {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.view-rows .vlabel {
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--ink-3);
+  margin-bottom: 5px;
+}
+
+.view-exaggeration {
+  display: grid;
+  gap: 6px;
+  padding: 2px 0;
+}
+
+/* ==========================================================================
+   17. 天气卡片
+   ========================================================================== */
+
+.wcard {
+  border: 1px solid var(--rule);
+  border-radius: var(--r-ctl);
+  padding: 12px 13px;
+  background: var(--paper-2);
+}
+
+.wcard-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.wcity {
+  font-size: 14px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  padding: 0;
+  color: var(--ink);
+  font-family: var(--font);
+  transition: color var(--t-fast);
+}
+
+.wcity:hover {
+  color: var(--accent);
+}
+
+.wcity svg {
+  width: 13px;
+  height: 13px;
+  color: var(--ink-3);
+}
+
+.wprov {
+  font-weight: 400;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+
+.wnow {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+/* 等宽数字：温度读数纵向对齐 */
+.wtemp {
+  font-family: var(--mono);
+  font-size: 30px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.wtemp span {
+  font-size: 14px;
+  color: var(--ink-3);
+  margin-left: 1px;
+}
+
+.wdesc {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.wdesc svg {
+  width: 18px;
+  height: 18px;
+}
+
+.wmetrics {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px 16px;
+  padding-top: 10px;
+  border-top: 1px solid var(--rule);
+}
+
+.wmetric {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
   gap: 8px;
-  padding: 0.375rem 0.5rem;
-  background: var(--bg-surface);
-  border-left: 2px solid var(--accent);
-  border-radius: var(--radius-sm);
-  font-size: 0.75rem;
-  color: var(--text-muted);
 }
 
-.nfz-dot {
-  display: inline-block;
-  width: 7px;
-  height: 7px;
-  margin-right: 5px;
-  border-radius: 50%;
-  vertical-align: middle;
+.wmetric dt {
+  color: var(--ink-3);
 }
 
-.nfz-warn {
-  color: var(--warning);
+.wmetric dd {
+  margin: 0;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
 }
 
-/* ===== 地图气泡 ===== */
+.wforecast {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 8px 0 0;
+  border-top: 1px solid var(--rule);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.wforecast li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+
+.wforecast .d {
+  font-family: var(--mono);
+  color: var(--ink-3);
+  min-width: 42px;
+}
+
+.wforecast svg {
+  width: 14px;
+  height: 14px;
+  color: var(--ink-3);
+}
+
+.wforecast .t {
+  margin-left: auto;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-3);
+}
+
+/* 城市卡片列表：内部滚动，不一直堆到底 */
+.wlist {
+  padding: 4px;
+  margin: -4px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 46dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--rule-2) transparent;
+}
+
+.wlist::-webkit-scrollbar {
+  width: 6px;
+}
+
+.wlist::-webkit-scrollbar-thumb {
+  background: var(--rule-2);
+  border-radius: 3px;
+}
+
+/* 天气加载态（卡片内） */
+.wcard .busy {
+  margin: 4px 0;
+}
+
+/* ==========================================================================
+   19. 地图气泡（MapLibre Popup）
+   ========================================================================== */
+
 .map-popup {
+  font-family: var(--font);
+  overflow-wrap: anywhere;
   display: flex;
   flex-direction: column;
   gap: 2px;
-  color: var(--text);
-  font-size: 0.8125rem;
+  color: var(--ink);
+  font-size: 13px;
 }
+
+.map-popup .coordinates { font-family: var(--mono); }
 
 .map-popup strong {
   font-weight: 600;
+  font-size: 13px;
 }
 
 .map-popup span {
-  color: var(--text-muted);
-  font-size: 0.75rem;
+  color: var(--ink-3);
+  font-size: 11.5px;
+}
+
+.map-popup a {
+  color: var(--accent);
+  text-decoration: underline;
 }
 
 .maplibregl-popup-content {
-  background: var(--bg-surface);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius);
-  color: var(--text);
-  box-shadow: var(--shadow);
-  padding: 0.625rem 0.75rem;
+  background: var(--paper);
+  border: 1px solid var(--rule-2);
+  border-radius: var(--r-ctl);
+  color: var(--ink);
+  padding: 10px 36px 10px 12px;
+  min-width: 150px;
+  /* 不用阴影：规范里层级靠底色与发丝线 */
+  box-shadow: none;
 }
 
-.maplibregl-popup-tip {
-  border-top-color: var(--bg-surface) !important;
-  border-bottom-color: var(--bg-surface) !important;
-}
+.maplibregl-popup[class*="anchor-bottom"] .maplibregl-popup-tip { border-top-color: var(--paper); }
+.maplibregl-popup[class*="anchor-top"] .maplibregl-popup-tip { border-bottom-color: var(--paper); }
+.maplibregl-popup-anchor-left .maplibregl-popup-tip { border-right-color: var(--paper); }
+.maplibregl-popup-anchor-right .maplibregl-popup-tip { border-left-color: var(--paper); }
 
 .maplibregl-popup-close-button {
-  color: var(--text-muted);
-  font-size: 1rem;
+  width: 36px;
+  height: 36px;
+  color: var(--ink-3);
+  font-size: 16px;
+  padding: 0 4px;
 }
 
-/* ===== 响应式 =====
- *
- * 两套断点，各管各的：
- *
- * 1. max-width: 768px —— **手机竖屏布局**
- *    面板从左上角悬浮卡片变成**底部抽屉**（bottom sheet）：
- *    - 贴底放置，右上角的图标工具栏始终可点（贴左上会把工具栏整个盖住）
- *    - 顶部有拖拽把手，向下拖动即可关闭
- *    - 底部留出 --attrib-gap 给左下角的天地图版权信息（天地图要求必须展示）
- *    - 定位按钮浮在抽屉底部预留的空白里，不压内容
- * 2. pointer: coarse —— **所有触摸设备**（iPhone / iPad，包括 iPad 横屏）
- *    按 Apple HIG 把可点区域放大到 40px 左右，输入框字号提到 16px
- *    （iOS Safari 对小于 16px 的输入框会在聚焦时自动放大整个页面）。
- *
- * 安全区（刘海 / home 指示条）统一用 env(safe-area-inset-*) 让开，
- * 配合 layout.tsx 里的 viewportFit: "cover"。
- */
+.maplibregl-popup-close-button:hover {
+  background: transparent;
+  color: var(--ink);
+}
+
+/* ==========================================================================
+   20. 响应式布局与触摸目标
+   ========================================================================== */
+
+/* 移动端布局由组件断点控制 */
 @media (max-width: 768px) {
-  /*
-   * 右上角工具栏（4 组按钮竖排）占掉的高度。
-   * 底部抽屉据此计算自己的最大高度，保证永远顶不到工具栏 ——
-   * 否则「限飞区查询」这类入口按钮会被抽屉盖住点不到。
-   *
-   * 注意必须写成 :root { } 规则：媒体查询里直接写裸声明会让
-   * Chrome 把后面那条选择器一起吞掉（整条规则失效）。
-   */
   :root {
-    --toolbar-h: 130px;
+    --icon-btn-size: 40px;
+    --icon-size: 18px;
+    --field-h: 40px;
   }
 
-  .map-toolbar {
-    top: calc(8px + env(safe-area-inset-top, 0px));
-    right: calc(8px + env(safe-area-inset-right, 0px));
-    gap: 6px;
-    /* 各行都贴着右边缘，右上角形成整齐的一列而不是参差不齐 */
-    align-items: flex-end;
-    /* 抽屉层叠上来时工具栏仍然可点 */
-    z-index: 40;
+  .ibtn--ghost {
+    width: var(--icon-btn-size);
+    height: var(--icon-btn-size);
   }
 
-  .service-panel {
-    top: auto;
-    bottom: calc(var(--attrib-gap) + env(safe-area-inset-bottom, 0px));
-    left: calc(8px + env(safe-area-inset-left, 0px));
-    right: calc(56px + env(safe-area-inset-right, 0px));
-    width: auto;
-    /*
-     * 顶部永远停在工具栏下沿：面板底边在 attrib-gap 处，
-     * 高度 = 视口高 - 工具栏高 - attrib-gap。
-     */
-    max-height: min(
-      calc(100% - var(--toolbar-h) - var(--attrib-gap) - env(safe-area-inset-bottom, 0px)),
-      620px
-    );
-    border-radius: 14px;
-    /* 底部为比例尺和版权控件留出空间 */
-    padding-bottom: 56px;
-    transition: max-height 0.25s ease;
+  /* 使用同一条布局流，抽屉变高时左下角控件随之上移。 */
+  .map-container {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
   }
 
-  /* 显示拖拽把手 */
-  .service-panel-grab {
-    display: block;
-  }
-
-  /*
-   * 点选模式下把抽屉压矮，把地图让出来给用户点 ——
-   * 抽屉占满屏幕时根本没法点地图。
-   */
-  .service-panel.is-picking {
-    max-height: 34%;
-  }
-
-  /* 整列（面板入口 + 定位）浮在底部抽屉的空白处 */
-  .map-bottom-right {
-    right: calc(8px + env(safe-area-inset-right, 0px));
-    bottom: calc(42px + env(safe-area-inset-bottom, 0px));
-    /* 高于抽屉，保证面板打开时这五个按钮依然可点 */
-    z-index: 40;
-  }
-
-  /*
-   * 左下角：比例尺 + 版权 ⓘ
-   *
-   * 移动端底部是抽屉，会盖住这一块，所以整组上浮到抽屉下边缘之上，
-   * 和右下角那一列的处理方式一致（靠 z-index 浮在抽屉之上）。
-   *
-   * 竖排关系保持不变 —— 比例尺始终在 ⓘ 的正上方。
-   */
   .map-bottom-left {
-    bottom: calc(42px + env(safe-area-inset-bottom, 0px));
-    /* 高于抽屉，保证面板打开时比例尺和 ⓘ 依然可见可点 */
-    z-index: 40;
+    position: relative;
+    flex: none;
+    left: auto;
+    bottom: auto;
+    margin: 0 0 12px calc(12px + env(safe-area-inset-left, 0px));
+    z-index: 30;
   }
 
-  /* 触摸设备上五个按钮竖排更高，间距收紧一点 */
-  .map-bottom-right,
-  .map-panel-tools {
-    gap: 6px;
-  }
-
-  .map-locate-btn {
-    background: var(--surface-solid);
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-  }
-
-  .service-panel-header {
-    padding: 0.625rem 0.75rem;
-  }
-
-  .service-section {
-    padding: 0.75rem;
-    gap: 0.5rem;
-  }
-
-  .service-list {
-    max-height: min(46vh, 420px);
-  }
-
-  /* 触摸设备直接隐藏滚动条：滚动靠惯性，一条灰杠反而碍眼 */
-  .service-panel-body,
-  .service-list {
+  /* 触摸端隐藏滚动条：滚动靠惯性，一条灰杠反而碍眼 */
+  .pn-body,
+  .wlist {
     scrollbar-width: none;
   }
 
-  .service-panel-body::-webkit-scrollbar,
-  .service-list::-webkit-scrollbar {
+  .pn-body::-webkit-scrollbar,
+  .wlist::-webkit-scrollbar {
     display: none;
   }
 
-  .weather-metrics {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  /*
-   * 移动端 GPU 性能有限，毛玻璃（backdrop-filter: blur）在中低端手机上
-   * 会明显拖慢滚动与地图交互，这里关掉并改用不透明背景。
-   * 地形夸张滑块也是浮在地图上的控件，一并关掉。
-   */
-  .service-panel,
-  .icon-btn,
-  .terrain-slider {
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-  }
-
-  .service-panel {
-    background: var(--panel-solid);
-  }
-
-  .icon-btn {
-    background: var(--surface-solid);
-  }
-
-  /*
-   * 地图上的图标按钮（右上角工具栏 / 左下角 ⓘ / 右下角工具列）
-   * 在移动端保持 20% 半透明
-   *
-   * 移动端关掉了毛玻璃（见上一段），半透明底会直接透出地图内容。
-   * 但这里不再像以前那样把常态底色调浓：
-   * 20% 的通透感是全局统一的一版观感，
-   * 图标靠自身的颜色和描边辨认，不依赖底色。
-   * 悬停 / 展开时仍然切到 --icon-btn-bg-solid（全不透明）。
-   *
-   * 上面那条 .icon-btn { background: var(--surface-solid) }
-   * 只对**面板内部**的图标按钮生效（它们的底是面板的实底）；
-   * 浮在地图上的按钮由 .map-toolbar / .map-panel-tools /
-   * .map-copyright-button / .map-locate-btn 各自的规则接管，
-   * 特异性更高，不会被覆盖成实底。
-   */
-}
-
-/* ===== 触摸设备（iPhone / iPad，含横屏） =====
- *
- * Apple HIG 建议可点区域至少 44pt，这里统一放到 40px（再加内边距够用），
- * 同时把列表行、按钮、页签都做成「一碰就中」的尺寸。
- */
-@media (pointer: coarse) {
-  .icon-btn {
-    width: 40px;
-    height: 40px;
-  }
-
-  .btn-close {
-    width: 36px;
-    height: 36px;
-  }
-
-  .map-locate-btn {
-    width: 40px;
-    height: 40px;
-  }
-
-  .service-btn {
-    min-height: 40px;
-    padding: 0.5rem 0.875rem;
-  }
-
-  .service-tab {
-    padding: 0.5625rem 0.5rem;
-    font-size: 0.875rem;
-  }
-
-  .service-list-item {
-    padding: 0.625rem 0.75rem;
-    font-size: 0.875rem;
-  }
-
-  .service-list-item span {
-    font-size: 0.8125rem;
-  }
-
-  .service-hint {
-    font-size: 0.8125rem;
-  }
-
-  .service-panel-header h3 {
-    font-size: 1rem;
-  }
-
   /* iOS 聚焦输入框时不再自动放大（小于 16px 会触发页面缩放） */
-  .service-input {
+  .field {
     font-size: 16px;
-    padding: 0.5625rem 0.75rem;
-  }
-
-  .weather-card-name {
-    font-size: 0.875rem;
-  }
-
-  .weather-metrics dt {
-    font-size: 0.75rem;
-  }
-
-  .weather-metrics dd {
-    font-size: 0.8125rem;
-  }
-
-  .weather-forecast li {
-    font-size: 0.8125rem;
-  }
-
-  .nfz-summary,
-  .typhoon-summary,
-  .service-summary {
-    font-size: 0.8125rem;
-  }
-
-  .typhoon-badge {
-    font-size: 0.6875rem;
-  }
-
-  .map-popup {
-    font-size: 0.875rem;
-  }
-
-  .map-popup span {
-    font-size: 0.8125rem;
   }
 }
 
-/* 超窄屏（≤360px）再收紧一点 */
+/* 超窄屏（≤ 360px）再收紧一点 */
 @media (max-width: 360px) {
-  .service-panel {
-    /* 仍然保留工具栏高度，避免入口按钮被盖住 */
-    max-height: min(
-      calc(100% - var(--toolbar-h) - var(--attrib-gap) - env(safe-area-inset-bottom, 0px)),
-      560px
-    );
+  .all-item { padding-inline: 2px; gap: 4px; }
+  .all-item .nm { white-space: normal; }
+  .wmetrics { gap: 6px; }
+  .wmetric { gap: 3px; }
+}
+
+@media (max-width: 768px) and (max-height: 460px) {
+  .pn-sheet { overflow-y: auto; }
+  .pn-sheet .pn-body { flex: none; }
+  .pn-sheet[data-size="half"] { height: 40%; }
+}
+
+@media (pointer: coarse) {
+  .field,
+  .btn {
+    min-height: 40px;
+  }
+
+  .btn {
+    height: auto;
+    padding: 0 14px;
+  }
+
+  .tabs button {
+    padding: 12px 2px;
+    font-size: 14px;
+  }
+
+  .row {
+    padding: 10px 0;
+  }
+
+  .all-item { min-height: 44px; }
+
+  .map-copyright-button {
+    width: 40px;
+    height: 40px;
+  }
+
+  .map-copyright-button svg {
+    width: 18px;
+    height: 18px;
   }
 }
 
-/* ===== 昼夜切换过渡 =====
- *
- * 主题切换只改颜色，给主要表面加一条 0.45s 的颜色渐变，
- * 避免整屏瞬间反色造成刺眼。
- *
- * 写成 `all var(--transition), <具体属性> var(--theme-fade)` 的形式：
- * 常规交互（hover、展开）仍走 0.2s，只有背景 / 文字 / 边框走 0.45s。
- */
-body,
-.service-panel,
-.icon-btn,
-.switch-group,
-.map-locate-btn,
-.map-locate-error,
-.map-popup,
-.service-list-item,
-.service-summary,
-.typhoon-summary,
-.nfz-summary,
-.weather-card,
-.service-input,
-.typhoon-badge {
-  transition:
-    all var(--transition),
-    background-color var(--theme-fade),
-    color var(--theme-fade),
-    border-color var(--theme-fade);
-}
+/* ==========================================================================
+   23. 尊重系统的「减弱动态效果」
+   ========================================================================== */
 
-/* ===== 尊重系统的「减弱动态效果」 ===== */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -1965,230 +1997,4 @@ body,
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
-}
-
-/* ===== 轻量玻璃材质 =====
- * 地图始终是内容层；控件采用较薄的材质，信息面板采用更稳重的材质。
- */
-:root {
-  --glass-panel: rgba(25, 34, 49, 0.82);
-  --glass-control: rgba(31, 42, 58, 0.68);
-  --glass-inner: rgba(255, 255, 255, 0.055);
-  --glass-highlight: rgba(255, 255, 255, 0.15);
-  --glass-shadow: 0 12px 36px rgba(5, 15, 30, 0.22), 0 2px 8px rgba(5, 15, 30, 0.12);
-  --glass-control-shadow: 0 4px 16px rgba(5, 15, 30, 0.18);
-  --radius: 14px;
-  --radius-sm: 10px;
-  --icon-btn-bg: var(--glass-control);
-  --icon-btn-bg-solid: rgba(43, 56, 74, 0.96);
-  --bg-surface: rgba(255, 255, 255, 0.055);
-  --bg-surface-hover: rgba(255, 255, 255, 0.12);
-  --bg-overlay: var(--glass-panel);
-  --border: rgba(255, 255, 255, 0.12);
-  --border-strong: rgba(255, 255, 255, 0.25);
-  --text: #f1f5fa;
-  --text-muted: #c5d1df;
-  --text-dim: #aab9ca;
-  --accent: #78b7ff;
-  --accent-hover: #4c99ec;
-  --shadow: var(--glass-shadow);
-}
-
-html[data-theme="day"] {
-  --glass-panel: rgba(245, 249, 253, 0.82);
-  --glass-control: rgba(246, 250, 254, 0.72);
-  --glass-inner: rgba(255, 255, 255, 0.48);
-  --glass-highlight: rgba(255, 255, 255, 0.82);
-  --glass-shadow: 0 12px 36px rgba(39, 64, 90, 0.16), 0 2px 8px rgba(39, 64, 90, 0.08);
-  --glass-control-shadow: 0 4px 16px rgba(39, 64, 90, 0.14);
-  --icon-btn-bg-solid: rgba(250, 253, 255, 0.97);
-  --bg-surface: rgba(255, 255, 255, 0.48);
-  --bg-surface-hover: rgba(255, 255, 255, 0.75);
-  --border: rgba(61, 85, 111, 0.14);
-  --border-strong: rgba(61, 85, 111, 0.25);
-  --text: #1c2d40;
-  --text-muted: #43586d;
-  --text-dim: #586d80;
-  --accent: #176dcc;
-  --accent-hover: #125eaf;
-}
-
-body {
-  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
-}
-
-.map-toolbar { top: 16px; right: 16px; gap: 8px; }
-.map-bottom-right { right: 16px; bottom: 18px; }
-.map-bottom-left { left: 16px; bottom: 18px; }
-
-.map-toolbar .icon-btn,
-.map-panel-tools .icon-btn,
-.map-locate-btn,
-.map-copyright-button {
-  background: var(--glass-control);
-  border: 1px solid var(--glass-highlight);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), var(--glass-control-shadow);
-  -webkit-backdrop-filter: blur(18px) saturate(145%);
-  backdrop-filter: blur(18px) saturate(145%);
-}
-
-/*
- * 地形夸张滑块与本行图标按钮同一套玻璃材质
- *
- * 必须写在这里（而不是上面那段原始样式里）：
- * .map-toolbar .icon-btn 是 38px 高、18px 模糊，
- * 滑块要跟它齐平成一条，高度与材质就得一起改，
- * 否则展开时同一条控制带上会出现「一高一矮、一哑一亮」的割裂感。
- */
-.terrain-slider {
-  height: 38px;
-  background: var(--glass-control);
-  border: 1px solid var(--glass-highlight);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), var(--glass-control-shadow);
-  -webkit-backdrop-filter: blur(18px) saturate(145%);
-  backdrop-filter: blur(18px) saturate(145%);
-}
-
-.map-toolbar .toolbar-row.is-open .terrain-slider {
-  background: var(--icon-btn-bg-solid);
-  border-color: var(--glass-highlight);
-}
-
-.terrain-slider-range {
-  width: 104px;
-  height: 5px;
-}
-
-.terrain-slider-value {
-  color: var(--text-dim);
-}
-
-.map-toolbar .icon-btn,
-.map-panel-tools .icon-btn,
-.map-locate-btn { width: 38px; height: 38px; }
-.map-copyright-button { width: 30px; height: 30px; }
-.map-toolbar .icon-btn.active { background: var(--glass-control); }
-.map-panel-tools .icon-btn.active {
-  background: #176dcc;
-  border-color: rgba(255, 255, 255, 0.42);
-  color: #fff;
-}
-
-.service-panel {
-  top: 16px;
-  left: 16px;
-  width: 344px;
-  max-height: calc(100% - 32px);
-  background: var(--glass-panel);
-  border: 1px solid var(--glass-highlight);
-  border-radius: 22px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), var(--glass-shadow);
-  -webkit-backdrop-filter: blur(28px) saturate(150%);
-  backdrop-filter: blur(28px) saturate(150%);
-}
-.service-panel-header { padding: 1rem 1.125rem; }
-.service-panel-header h3 { font-size: 1rem; letter-spacing: 0.01em; }
-.service-section { padding: 1rem 1.125rem; gap: 0.75rem; }
-.service-tabs { margin: 10px 12px 0; padding: 4px; border: 0; border-radius: 12px; background: var(--glass-inner); }
-.service-tab { border-radius: 9px; }
-.service-tab.active { background: var(--bg-surface-hover); color: var(--text); box-shadow: 0 1px 4px rgba(20, 35, 50, 0.12); }
-.service-input { background: var(--glass-inner); padding: 0.6rem 0.75rem; }
-.service-input:focus { box-shadow: 0 0 0 3px rgba(42, 132, 224, 0.2); }
-.service-btn { padding: 0.6rem 0.8rem; background: var(--glass-inner); }
-.service-btn.primary, .service-btn.active { background: #176dcc; border-color: #176dcc; }
-.service-list-item, .weather-card, .service-summary, .typhoon-summary, .nfz-summary {
-  background: var(--glass-inner);
-  border-radius: 12px;
-}
-.service-list-item { padding: 0.65rem 0.75rem; }
-.weather-card { padding: 0.8rem; }
-.panel-header-actions .icon-btn { box-shadow: none; background: transparent; border-color: transparent; }
-.map-copyright-body, .map-locate-error, .map-error {
-  background: var(--glass-panel);
-  border-color: var(--glass-highlight);
-  box-shadow: var(--glass-control-shadow);
-  -webkit-backdrop-filter: blur(18px) saturate(145%);
-  backdrop-filter: blur(18px) saturate(145%);
-}
-
-button:focus-visible, a:focus-visible, input:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 3px;
-}
-
-@media (max-width: 768px) {
-  .map-toolbar { top: calc(8px + env(safe-area-inset-top, 0px)); right: calc(8px + env(safe-area-inset-right, 0px)); }
-  .map-bottom-right { right: calc(8px + env(safe-area-inset-right, 0px)); bottom: calc(42px + env(safe-area-inset-bottom, 0px)); }
-  .map-bottom-left { left: calc(12px + env(safe-area-inset-left, 0px)); bottom: calc(42px + env(safe-area-inset-bottom, 0px)); }
-  .service-panel {
-    top: auto;
-    left: calc(8px + env(safe-area-inset-left, 0px));
-    width: auto;
-    max-height: min(42dvh, calc(100% - var(--toolbar-h) - var(--attrib-gap) - env(safe-area-inset-bottom, 0px)));
-    border-radius: 22px;
-  }
-  .service-panel.is-expanded {
-    max-height: min(72dvh, calc(100% - var(--toolbar-h) - var(--attrib-gap) - env(safe-area-inset-bottom, 0px)));
-  }
-  .service-panel.is-picking { max-height: 34dvh; }
-  .btn-close.panel-expand { display: flex; }
-  .service-panel-header { padding: 0.625rem 1rem 0.875rem; }
-  .service-section { padding: 0.875rem 1rem; }
-}
-
-/* ===== 地形夸张滑块 · 触摸端尺寸 =====
- *
- * 放在玻璃材质段落**之后**：那里把 .terrain-slider 的高度统一成 38px，
- * 触摸端要多给一点便于瞄准，两者特异性相同，只能靠源码顺序决胜。
- *
- * 高度刻意**不跟着 .icon-btn 的 40px 走**：
- * .map-toolbar .icon-btn 在后面把工具栏按钮定成了 38px（玻璃那一段），
- * 滑块必须跟同行的按钮齐平，所以这里只放大轨道和 thumb，高度保持 38px。
- */
-@media (pointer: coarse) {
-  .terrain-slider {
-    gap: 8px;
-    padding: 0 10px;
-  }
-
-  .terrain-slider-range {
-    width: 118px;
-    height: 6px;
-  }
-
-  .terrain-slider-range::-webkit-slider-thumb {
-    width: 16px;
-    height: 16px;
-  }
-
-  .terrain-slider-range::-moz-range-thumb {
-    width: 16px;
-    height: 16px;
-  }
-
-  .terrain-slider-value {
-    font-size: 12px;
-  }
-}
-
-/* 超窄屏（≤360px）再收一收，避免整行顶到屏幕左缘 */
-@media (max-width: 360px) {
-  .terrain-slider-range {
-    width: 84px;
-  }
-
-  .terrain-slider {
-    gap: 5px;
-    padding: 0 7px;
-  }
-
-  .terrain-slider-value {
-    min-width: 30px;
-  }
-}
-
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .service-panel, .map-copyright-body, .map-locate-error, .map-error { background: var(--panel-solid); }
-  .map-toolbar .icon-btn, .map-panel-tools .icon-btn:not(.active), .map-locate-btn, .map-copyright-button { background: var(--surface-solid); }
-  .terrain-slider { background: var(--surface-solid); }
 }

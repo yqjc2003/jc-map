@@ -3,11 +3,12 @@
 /**
  * 地形夸张拖动条（1 ~ 10 倍）
  *
- * 挂在「图层」这一行的展开区里，和「地名标注」「3D 地形」两个开关并排：
- * 「3D 地形」决定**开不开**地形，这条滑块决定**地形有多夸张**。
+ * 它是 3D 地形的**附属参数**，不是独立控件（规范 §7.4）：
+ * 「3D 地形」决定开不开地形，这条滑块决定地形有多夸张。
+ * 桌面上它紧贴 3D 地形开关左侧，移动端「视图」抽屉里紧跟开关下方、整宽。
  *
  * 倍率是**垂直方向的高程放大倍数**：1 倍 = DEM 原始高程，
- * 10 倍 = 同样的山在地图上拉高十倍。它只影响视觉，
+ * 10 倍 = 同样的山在地图上拉高十倍。只影响视觉，
  * 比例尺、逆地理编码等按真实高程算的东西不受影响。
  *
  * 三个交互细节：
@@ -21,17 +22,20 @@
  *    桌面端鼠标离开就回缩整行，拖着滑块拖到行外再松手的话滑块会当场消失。
  *    拖动开始 / 结束分别回调 onDragStart / onDragEnd，由外层冻结回缩。
  * 3. **不可用时整条禁用**：没开 3D 地形、或地图还没加载完，滑块置灰。
+ *
+ * 视觉按规范 §5.3：原生 `input[type=range]` + `accent-color: var(--accent)`，
+ * 左侧 14px 图标、右侧等宽读数（`3.0×` 恒定可见、不因拖动而跳动）。
+ * 读数用等宽数字定宽，拖动时不会把整条滑块挤得左右晃。
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { MoveVertical } from "lucide-react";
+import { useCallback, useEffect, useRef } from "react";
+import { IconArrowsVertical } from "@/lib/icons";
 import {
   TERRAIN_APPLY_INTERVAL,
   TERRAIN_EXAGGERATION_MAX,
   TERRAIN_EXAGGERATION_MIN,
   TERRAIN_EXAGGERATION_STEP,
   clampExaggeration,
-  exaggerationPercent,
   formatExaggeration,
 } from "@/lib/map/terrain";
 
@@ -48,11 +52,18 @@ interface TerrainExaggerationSliderProps {
   /** 倍率变化（立即触发，用于更新受控值） */
   onChange: (value: number) => void;
   /** 拖动开始（外层据此冻结整行的「移开即收起」） */
-  onDragStart: () => void;
+  onDragStart?: () => void;
   /** 拖动结束（外层恢复「移开即收起」） */
-  onDragEnd: () => void;
+  onDragEnd?: () => void;
   /** 是否不可用（地图未就绪 / 没开 3D 地形） */
   disabled?: boolean;
+  /**
+   * 布局：`inline` 紧凑版（桌面工具栏行内）/ `block` 整宽（移动端视图抽屉）
+   *
+   * 两者用的是同一套 DOM，只差一个 class —— 规范里说
+   * 「移动端滑块整宽、紧跟 3D 地形开关下方」，不是另做一个控件。
+   */
+  layout?: "inline" | "block";
 }
 
 export function TerrainExaggerationSlider({
@@ -62,6 +73,7 @@ export function TerrainExaggerationSlider({
   onDragStart,
   onDragEnd,
   disabled = false,
+  layout = "inline",
 }: TerrainExaggerationSliderProps) {
   /** 还没写进地图的最新倍率 */
   const pendingRef = useRef(clampExaggeration(value));
@@ -80,24 +92,21 @@ export function TerrainExaggerationSlider({
   const draggingRef = useRef(false);
 
   /** 清掉待执行的节流，避免组件卸载后再去回调 */
-  useEffect(() => {
-    return () => {
-      if (timerRef.current) clearTimeout(timerRef.current);
-      timerRef.current = null;
-    };
-  }, []);
-
-  /** 立即把最新倍率写进地图（松手时调用），并清掉挂起的节流 */
-  const flush = useCallback(() => {
+  const clearTimer = useCallback(() => {
     if (timerRef.current) {
       clearTimeout(timerRef.current);
       timerRef.current = null;
     }
+  }, []);
+
+  /** 立即把最新倍率写进地图（松手时调用），并清掉挂起的节流 */
+  const flush = useCallback(() => {
+    clearTimer();
     const next = clampExaggeration(pendingRef.current);
     if (next === appliedRef.current) return;
     appliedRef.current = next;
     onApply(next);
-  }, [onApply]);
+  }, [clearTimer, onApply]);
 
   /** 拖动中：把最近一次的位置合并成一次写入 */
   const schedule = useCallback(() => {
@@ -128,7 +137,7 @@ export function TerrainExaggerationSlider({
 
   const handlePointerDown = useCallback(() => {
     draggingRef.current = true;
-    onDragStart();
+    onDragStart?.();
   }, [onDragStart]);
 
   /** 松手：结束拖动并把最终值补上去 */
@@ -136,32 +145,16 @@ export function TerrainExaggerationSlider({
     if (!draggingRef.current) return;
     draggingRef.current = false;
     flush();
-    onDragEnd();
+    onDragEnd?.();
   }, [flush, onDragEnd]);
 
   /**
    * 指针在滑块外面松开（拖出窗口 / 拖到行外）
    *
-   * pointerup 只在指针还压在元素上时触发，拖到外面松手拿不到，
+   * pointerup 只在指针还压着元素时触发，拖到外面松手拿不到，
    * 这里在 window 上兜一层，否则会一直停在「拖动中」，
    * 整行也就再也不收起了。
    */
-  useEffect(() => {
-    const handle = () => {
-      if (!draggingRef.current) return;
-      draggingRef.current = false;
-      flush();
-      onDragEnd();
-    };
-    window.addEventListener("pointerup", handle);
-    window.addEventListener("pointercancel", handle);
-    return () => {
-      window.removeEventListener("pointerup", handle);
-      window.removeEventListener("pointercancel", handle);
-    };
-  }, [flush, onDragEnd]);
-
-  /** 键盘操作结束时（方向键抬起 / 失去焦点）也立即落地 */
   const handleKeyUp = useCallback(() => {
     if (draggingRef.current) return;
     flush();
@@ -176,43 +169,67 @@ export function TerrainExaggerationSlider({
    * 本组件自己 emit 出去又回流的那一次要排除掉（见 emittedRef），
    * 否则每次拖动都会被误判成外部改动，节流就白做了。
    */
+  const handleExternalSync = useCallback(
+    (next: number) => {
+      const clamped = clampExaggeration(next);
+
+      if (emittedRef.current === clamped) {
+        // 自己抛出去的值回来了，什么都不用做
+        emittedRef.current = null;
+        return;
+      }
+
+      pendingRef.current = clamped;
+      if (clamped === appliedRef.current) return;
+      appliedRef.current = clamped;
+      onApply(clamped);
+    },
+    [onApply]
+  );
+
+  /** 卸载时清掉待执行的节流，别在组件没了之后还去回调 */
+  useEffect(() => clearTimer, [clearTimer]);
+
+  /** 指针在窗口任意位置松开都要结束拖动（拖出滑块 / 拖出浏览器） */
   useEffect(() => {
-    const next = clampExaggeration(value);
+    window.addEventListener("pointerup", handlePointerUp);
+    window.addEventListener("pointercancel", handlePointerUp);
+    return () => {
+      window.removeEventListener("pointerup", handlePointerUp);
+      window.removeEventListener("pointercancel", handlePointerUp);
+    };
+  }, [handlePointerUp]);
 
-    if (emittedRef.current === next) {
-      // 自己抛出去的值回来了，什么都不用做
-      emittedRef.current = null;
-      return;
-    }
-
-    pendingRef.current = next;
-    if (next === appliedRef.current) return;
-    appliedRef.current = next;
-    onApply(next);
-  }, [value, onApply]);
-
-  const percent = useMemo(() => exaggerationPercent(value), [value]);
+  /** 受控值从外部变化时同步（排除自己 emit 出去又回流的那一次） */
+  useEffect(() => {
+    handleExternalSync(value);
+  }, [value, handleExternalSync]);
 
   return (
     <label
-      className={disabled ? "terrain-slider is-disabled" : "terrain-slider"}
+      className={[
+        "tslider",
+        layout === "block" ? "tslider--block" : "",
+        disabled ? "is-off" : "",
+      ]
+        .filter(Boolean)
+        .join(" ")}
       title={`地形夸张：${formatExaggeration(value)}（${TERRAIN_EXAGGERATION_MIN}~${TERRAIN_EXAGGERATION_MAX} 倍）`}
     >
-      <MoveVertical size={14} strokeWidth={1.75} aria-hidden="true" />
+      <IconArrowsVertical size={14} aria-hidden="true" />
 
       {/*
-       * 原生 range：键盘方向键、点击轨道、移动端点按都能用，
-       * 自绘 thumb / 填充条交给 CSS（--terrain-fill 传已填充百分比）。
+       * 原生 range：键盘方向键、点击轨道、移动端点按都能用。
+       * 填充色交给 accent-color（规范 §5.3），不自绘 thumb ——
+       * 少一层伪元素就少一处浏览器差异。
        */}
       <input
         type="range"
-        className="terrain-slider-range"
         min={TERRAIN_EXAGGERATION_MIN}
         max={TERRAIN_EXAGGERATION_MAX}
         step={TERRAIN_EXAGGERATION_STEP}
         value={value}
         disabled={disabled}
-        style={{ "--terrain-fill": `${percent}%` } as React.CSSProperties}
         aria-label="地形夸张倍率"
         aria-valuemin={TERRAIN_EXAGGERATION_MIN}
         aria-valuemax={TERRAIN_EXAGGERATION_MAX}
@@ -225,9 +242,7 @@ export function TerrainExaggerationSlider({
         onBlur={handleKeyUp}
       />
 
-      <span className="terrain-slider-value" aria-hidden="true">
-        {formatExaggeration(value)}
-      </span>
+      <output aria-hidden="true">{formatExaggeration(value)}</output>
     </label>
   );
 }

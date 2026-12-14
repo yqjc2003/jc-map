@@ -1,34 +1,36 @@
 "use client";
 
 /**
- * 地图工具栏（右上角）
+ * 地图工具栏（桌面右上角）
  *
- * 按「互斥关系」分成三行，从上到下：
+ * 四行，从上到下（规范 §5.4 / §6.1）：
  *
- * 1. 投影模式（互斥）：2D（默认） / 倾斜 / 3D
- * 2. 底图（互斥）：卫星影像（默认） / 矢量地图 / 地形晕染 / Esri 影像
- * 3. 图层（不互斥，默认全开）：地名标注 / 3D 地形 + 地形夸张拖动条
+ * 1. **投影模式**（互斥）：2D 墨卡托（默认）/ 倾斜 2.5D / 3D 球体
+ * 2. **底图**（互斥）：卫星影像（默认）/ 矢量地图 / 地形晕染 / Esri 影像
+ * 3. **道路标注**（单开关，默认开）：触发按钮即开关，点一下直接开 / 关
+ * 4. **3D 地形**（单开关，默认开）：触发按钮即开关；展开时**紧贴开关左侧**
+ *    露出地形夸张滑块 —— 滑块是 3D 地形的附属参数，不是独立控件
  *
- * 每一行都是**折叠式**：收起时只留一枚图标（显示当前启用项），
- * 桌面端鼠标移入展开本行选项、移开自动回缩；
- * 触摸端轻点展开，选中后回缩。
+ * 第 1、2 行是**互斥行**：触发按钮只作状态指示（显示当前选中项的图标），
+ * 桌面端悬停展开、移开回缩；触摸端轻点展开、选中后回缩。
+ * 第 3、4 行是**单开关行**：触发按钮本身就是开关，用 aria-pressed 而非 aria-expanded。
  *
- * 全部使用 lucide-react 图标：
- * - 投影模式（2D / 倾斜 / 3D）
- * - 底图（卫星影像 / 矢量地图 / 地形晕染 / Esri 影像）
- * - 图层（地名标注 / 3D 地形）+ 地形夸张倍率拖动条
+ * 图标全部来自 `@/lib/icons`（Tabler 单图标子路径导入），语义映射见规范 §5.5.3：
+ * - 投影：虚线方框（平面栅格）/ 透视框（倾斜）/ 线框球体（3D 球面）
+ * - 底图：卫星 / 折叠地图 / 线稿山体（地形晕染）/ 地球（Esri）
+ * - 图层：路牌（道路标注）/ 实心山体（3D 地形，与线稿山体形成实 / 线对照）
  *
- * 功能面板入口（天气 / 台风 / 限飞区 / 天地图 API）不在这里，
- * 它们和「定位到当前位置」一起竖排在右下角（见 panel-tools.tsx）。
+ * 功能面板入口**不在这里**：桌面右下角只有「全部功能」+「定位」两枚按钮，
+ * 所有入口按域收进 `feature-menu.tsx` 的宫格，数据来自 `panel-kinds.ts`；
+ * 移动端整条工具栏收进「视图」抽屉（见 view-drawer.tsx），入口收进底栏的「全部」格。
  */
 
 import { ProjectionSwitch } from "./projection-switch";
 import { BasemapSwitch, type BasemapKind } from "./basemap-switch";
 import { LayerSwitch } from "./layer-switch";
-import { BasemapLayers } from "./basemap-layers";
 import type { ProjectionMode } from "@/lib/map/map-config";
 
-interface ToolbarProps {
+export interface MapViewControls {
   /* 投影 */
   mode: ProjectionMode;
   onModeChange: (mode: ProjectionMode) => void;
@@ -40,9 +42,12 @@ interface ToolbarProps {
   onAnnotationChange: (value: boolean) => void;
   terrain: boolean;
   onTerrainChange: (value: boolean) => void;
-  /* 地形夸张倍率（1 ~ 10） */
+  /* 地形夸张倍率（1 ~ 10，UI 跟手值） */
   exaggeration: number;
+  /** 调整地形夸张倍率（UI 逐次回调） */
   onExaggerationChange: (value: number) => void;
+  /** 节流后的夸张倍率（真正写进地图） */
+  onExaggerationApply: (value: number) => void;
 }
 
 export function Toolbar({
@@ -56,16 +61,17 @@ export function Toolbar({
   onTerrainChange,
   exaggeration,
   onExaggerationChange,
-}: ToolbarProps) {
+  onExaggerationApply,
+}: MapViewControls) {
   return (
     <div className="map-toolbar">
       {/* 第 1 行：投影模式（互斥） */}
       <ProjectionSwitch mode={mode} onChange={onModeChange} />
 
-      {/* 第 2 行：底图（互斥，卫星影像 / 矢量地图 / 地形晕染 / Esri 影像） */}
+      {/* 第 2 行：底图（互斥） */}
       <BasemapSwitch value={basemap} onChange={onBasemapChange} />
 
-      {/* 第 3 行：图层（不互斥，默认全部开启）+ 地形夸张拖动条 */}
+      {/* 第 3、4 行：道路标注 / 3D 地形（两个独立开关，各占一行） */}
       <LayerSwitch
         annotation={annotation}
         onAnnotationChange={onAnnotationChange}
@@ -73,13 +79,8 @@ export function Toolbar({
         onTerrainChange={onTerrainChange}
         exaggeration={exaggeration}
         onExaggerationChange={onExaggerationChange}
+        onExaggerationApply={onExaggerationApply}
       />
-
-      {/*
-       * 底图 / 注记图层的可见性统一在这里应用：
-       * 注记层永远排在底图之上，且跟随当前底图类型切换 cia / cva。
-       */}
-      <BasemapLayers basemap={basemap} annotation={annotation} />
     </div>
   );
 }

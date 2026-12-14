@@ -3,26 +3,56 @@
 /**
  * 主页面 - 地图视图
  *
- * 只负责地图外壳：
- * - MapLibre 地图（天地图底图）
- * - 右上角图标工具栏（投影 / 底图 / 图层 / 面板入口）
- * - 左侧抽屉面板（天地图服务 / 城市天气 / 台风路径 / 限飞区）
- * - 右下角定位按钮
+ * 只负责地图外壳与两端骨架的分派：
+ *
+ * **桌面（≥ 769px）**
+ * - 右上角：四行折叠工具条（投影 / 底图 / 道路标注 / 3D 地形）
+ * - 左上角：业务面板浮层卡片（宽 352px，与地图并置）
+ * - 左下角：比例尺 + 版权 ⓘ
+ * - 右下角：「全部功能」+「定位」两枚按钮（功能入口收在一个弹层里）
+ *
+ * **移动（≤ 768px）**
+ * - 底部工具栏 3 格：视图 / 定位到当前位置 / 全部
+ * - 底部抽屉：停靠在工具栏之上，最大高度保证地图始终有可见区域
+ * - 「视图」抽屉：投影 / 底图 / 标注 / 地形 + 整宽滑块
+ * - 「全部功能」宫格：从底栏向上展开，业务功能按域分组
+ *
+ * 两端的差异不是「缩小版」，是分工不同（规范 §6.3）：
+ * 桌面用 hover 展开管「地图长什么样」，移动用点选管；
+ * 桌面把功能入口贴边放，移动放到拇指可达的底栏。
+ *
+ * **入口只有一个来源**：`components/map/panel-kinds.ts` 的功能表。
+ * 加一个功能 = 在那张表里加一行，桌面弹层与移动宫格同时出现，
+ * 底栏宽度不变（规范 §6.4）。
+ *
+ * **两端按断点条件渲染**，不是用 CSS 藏起来（规范 §8）——
+ * 隐藏的按钮依然是可聚焦元素，键盘 Tab 会停在看不见的东西上。
  *
  * 业务图层接入点：在 <MapView> 内作为 children 挂载，
  * 通过 useMap() 拿到 map 实例后调用 map.addSource / map.addLayer。
  */
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import dynamic from "next/dynamic";
-import { Toolbar } from "@/components/map/toolbar";
+import { Toolbar, type MapViewControls } from "@/components/map/toolbar";
 import { ServicePanel } from "@/components/map/service-panel";
 import { WeatherPanel } from "@/components/map/weather-panel";
 import { TyphoonPanel } from "@/components/map/typhoon-panel";
 import { NfzPanel } from "@/components/map/nfz-panel";
+import { ViewDrawer } from "@/components/map/view-drawer";
+import { MobileTabbar } from "@/components/map/mobile-tabbar";
 import { LocateButton } from "@/components/map/locate-button";
 import { MapBottomLeft } from "@/components/map/map-bottom-left";
-import { PanelTools, type PanelKind } from "@/components/map/panel-tools";
+import { FeatureMenu } from "@/components/map/feature-menu";
+import { TerrainController } from "@/components/map/terrain-controller";
+import {
+  ALL_FEATURES,
+  type PanelKind,
+  type ServiceTab,
+} from "@/components/map/panel-kinds";
+import { useIsMobile } from "@/lib/hooks/use-media-query";
+import { BasemapLayers } from "@/components/map/basemap-layers";
+import { ProjectionController } from "@/components/map/projection-switch";
 import {
   DEFAULT_BASEMAP,
   BASEMAP_BROWSER_COLOR,
@@ -34,7 +64,10 @@ import {
   PROJECTION_MODES,
   type ProjectionMode,
 } from "@/lib/map/map-config";
-import { DEFAULT_TERRAIN_EXAGGERATION } from "@/lib/map/terrain";
+import {
+  DEFAULT_TERRAIN_EXAGGERATION,
+  clampExaggeration,
+} from "@/lib/map/terrain";
 
 const MapView = dynamic(() => import("@/components/map/map-view"), {
   ssr: false,
@@ -52,17 +85,35 @@ export default function HomePage() {
   const [basemap, setBasemap] = useState<BasemapKind>(DEFAULT_BASEMAP);
   const [annotation, setAnnotation] = useState(true);
   const [terrain, setTerrain] = useState(true);
-  /* 地形夸张倍率：1 倍 = 原始高程，默认略微拉伸 */
+  /* 地形夸张倍率：UI 跟手值 */
   const [exaggeration, setExaggeration] = useState(DEFAULT_TERRAIN_EXAGGERATION);
-  const [activePanel, setActivePanel] = useState<PanelKind | null>(null);
+  /* 地形夸张倍率：节流后真正写进地图的值 */
+  const [appliedExaggeration, setAppliedExaggeration] = useState(
+    DEFAULT_TERRAIN_EXAGGERATION
+  );
+  // 业务面板、视图和宫格互斥。打开宫格时记住来源，仅用于高亮。
+  const [overlay, setOverlay] = useState<PanelKind | "views" | "menu" | null>(null);
+  const [menuSource, setMenuSource] = useState<PanelKind | null>(null);
+  const allMenuOpen = overlay === "menu";
+  const viewDrawerOpen = overlay === "views";
+  const activePanel = overlay === "views" || overlay === "menu" ? null : overlay;
+  /** 天地图服务面板的页签（受控：宫格里两个入口要落到不同页签） */
+  const [serviceTab, setServiceTab] = useState<ServiceTab>("search");
+
+  const isMobile = useIsMobile();
+
+  /* ---------------- iOS 浏览器模式标记 ---------------- */
 
   useEffect(() => {
     const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
-    const standalone = (navigator as Navigator & { standalone?: boolean }).standalone === true
-      || matchMedia("(display-mode: standalone)").matches
-      || matchMedia("(display-mode: fullscreen)").matches;
+    const standalone =
+      (navigator as Navigator & { standalone?: boolean }).standalone === true ||
+      matchMedia("(display-mode: standalone)").matches ||
+      matchMedia("(display-mode: fullscreen)").matches;
     if (ios && !standalone) document.documentElement.dataset.iosBrowser = "true";
-    return () => { delete document.documentElement.dataset.iosBrowser; };
+    return () => {
+      delete document.documentElement.dataset.iosBrowser;
+    };
   }, []);
 
   /**
@@ -74,8 +125,11 @@ export default function HomePage() {
    */
   useEffect(() => {
     document.documentElement.dataset.basemap = basemap;
-    document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')
-      .forEach((meta) => meta.setAttribute("content", BASEMAP_BROWSER_COLOR[basemap]));
+    document
+      .querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')
+      .forEach((meta) =>
+        meta.setAttribute("content", BASEMAP_BROWSER_COLOR[basemap])
+      );
   }, [basemap]);
 
   // 支持用 URL 参数直接进入指定视图，方便分享：
@@ -85,7 +139,7 @@ export default function HomePage() {
     const view = params.get("view");
     const base = params.get("basemap");
 
-    if (view && view in PROJECTION_MODES) {
+    if (view && Object.hasOwn(PROJECTION_MODES, view)) {
       setMode(view as ProjectionMode);
     }
     if (
@@ -99,61 +153,139 @@ export default function HomePage() {
     }
   }, []);
 
+  /* ---------------- 地形夸张 ---------------- */
+
+  const handleExaggerationChange = useCallback((next: number) => {
+    setExaggeration(clampExaggeration(next));
+  }, []);
+
+  const handleExaggerationApply = useCallback((next: number) => {
+    setAppliedExaggeration(clampExaggeration(next));
+  }, []);
+
+  const handlePickFeature = (panel: PanelKind, tab?: ServiceTab) => {
+    if (tab) setServiceTab(tab);
+    setOverlay(panel);
+  };
+
+  const toggleViews = () => setOverlay(viewDrawerOpen ? null : "views");
+  const toggleAllMenu = () => {
+    setMenuSource(activePanel);
+    setOverlay(allMenuOpen ? null : "menu");
+  };
+  const closePanel = useCallback(() => setOverlay(null), []);
+
+  useEffect(() => {
+    if (!isMobile && viewDrawerOpen) closePanel();
+  }, [isMobile, viewDrawerOpen, closePanel]);
+
+  const panelVariant = isMobile ? "sheet" : "card";
+  const AllFeaturesIcon = ALL_FEATURES.icon;
+  const controls: MapViewControls = {
+    mode,
+    onModeChange: setMode,
+    basemap,
+    onBasemapChange: setBasemap,
+    annotation,
+    onAnnotationChange: setAnnotation,
+    terrain,
+    onTerrainChange: setTerrain,
+    exaggeration,
+    onExaggerationChange: handleExaggerationChange,
+    onExaggerationApply: handleExaggerationApply,
+  };
+
   return (
     <main className="page-main">
       <MapView initialBasemap={basemap}>
-        <Toolbar
-          mode={mode}
-          onModeChange={setMode}
-          basemap={basemap}
-          onBasemapChange={setBasemap}
-          annotation={annotation}
-          onAnnotationChange={setAnnotation}
+        {/* 地图控制器始终挂载，切换布局、关闭抽屉均不影响地图。 */}
+        <ProjectionController mode={mode} />
+        <BasemapLayers basemap={basemap} annotation={annotation} />
+        <TerrainController
           terrain={terrain}
-          onTerrainChange={setTerrain}
-          exaggeration={exaggeration}
-          onExaggerationChange={setExaggeration}
+          appliedExaggeration={appliedExaggeration}
         />
 
+        {/* 桌面：右上四行折叠工具条（移动端由「视图」抽屉取代） */}
+        {!isMobile && <Toolbar {...controls} />}
+
+        {/* 四个业务面板：骨架由 variant 决定（桌面卡片 / 移动抽屉） */}
         <ServicePanel
           open={activePanel === "services"}
-          onClose={() => setActivePanel(null)}
+          onClose={closePanel}
+          variant={panelVariant}
+          tab={serviceTab}
+          onTabChange={setServiceTab}
         />
 
         <WeatherPanel
           open={activePanel === "weather"}
-          onClose={() => setActivePanel(null)}
+          onClose={closePanel}
+          variant={panelVariant}
         />
 
         {/* 台风面板默认关闭；打开时才请求台风路径接口 */}
         <TyphoonPanel
           open={activePanel === "typhoon"}
-          onClose={() => setActivePanel(null)}
+          onClose={closePanel}
+          variant={panelVariant}
         />
 
         {/* 限飞区面板默认关闭；打开时才查询大疆地理围栏 */}
         <NfzPanel
           open={activePanel === "nfz"}
-          onClose={() => setActivePanel(null)}
+          onClose={closePanel}
+          variant={panelVariant}
         />
+
+        {/* 移动端「视图」抽屉：投影 / 底图 / 标注 / 地形 */}
+        {isMobile && (
+          <ViewDrawer {...controls} open={viewDrawerOpen} onClose={closePanel} />
+        )}
 
         {/*
          * 左下角：比例尺（刻度 + 数值）在上，版权 ⓘ 在下
          */}
         <MapBottomLeft basemap={basemap} />
 
-        {/*
-         * 右下角：四个功能面板入口 + 定位按钮，五个竖排。
-         * 面板入口放在定位按钮正上方，两组按钮共用同一个右下角容器。
-         */}
-        <div className="map-bottom-right">
-          <PanelTools
-            activePanel={activePanel}
-            onPanelChange={setActivePanel}
-          />
+        {/* 桌面：右下角「全部功能」+「定位」两枚按钮 */}
+        {!isMobile && (
+          <div className="map-bottom-right">
+            <button
+              type="button"
+              className={allMenuOpen ? "ibtn is-on" : "ibtn"}
+              onClick={toggleAllMenu}
+              aria-expanded={allMenuOpen}
+              aria-haspopup="dialog"
+              data-opener="menu"
+              aria-label={ALL_FEATURES.label}
+              title={ALL_FEATURES.label}
+            >
+              <AllFeaturesIcon size={16} />
+            </button>
+            <LocateButton />
+          </div>
+        )}
 
-          <LocateButton />
-        </div>
+        {/* 移动：底部工具栏 3 格（视图 / 定位 / 全部） */}
+        {isMobile && (
+          <MobileTabbar
+            viewsOpen={viewDrawerOpen}
+            allOpen={allMenuOpen}
+            onToggleViews={toggleViews}
+            onToggleAll={toggleAllMenu}
+          />
+        )}
+
+        {allMenuOpen && (
+          <FeatureMenu
+            variant={isMobile ? "sheet" : "popover"}
+            onClose={closePanel}
+            activePanel={menuSource}
+            serviceTab={serviceTab}
+            onPick={handlePickFeature}
+          />
+        )}
       </MapView>
     </main>
   );

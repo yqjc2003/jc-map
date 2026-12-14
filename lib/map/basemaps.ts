@@ -73,36 +73,10 @@ export type BasemapKind = "imagery" | "vector" | "hillshade" | "esri";
 /** 默认底图：有天地图 key 用天地图卫星影像，否则用免 key 的 Esri 影像 */
 export const DEFAULT_BASEMAP: BasemapKind = hasTiandituKey ? "imagery" : "esri";
 
-/**
- * 各底图对应的「底色」
- *
- * 这个颜色有两处用途，必须保持一致：
- *
- * 1. MapLibre 内联 style 里 background 图层的颜色 ——
- *    瓦片还没加载出来时露出来的那层底。
- * 2. 页面根背景色（CSS 变量 --bg-base）——
- *    iOS Safari 浏览器模式下文档只渲染在布局视口里，
- *    状态栏区和底部工具栏预留带不在文档渲染范围内，
- *    Safari 会拿**页面根背景色**去补这两条带
- *    （真机截图像素实测：预留带 #E9EDF6，正好等于当时的 --bg-base）。
- *
- * 所以这个色跟的是**底图**，不是昼夜主题：
- * 卫星影像本身是暗的，页面底色也必须是暗的，
- * 否则上下两条带就是刺眼的白边（用卫星影像时最明显）。
- * 矢量底图是近白的纸面 + 淡蓝水面，取浅蓝灰；
- * 地形晕渲是浅绿粉彩，取浅灰绿。
- */
+/** 仅用于 MapLibre 的背景图层，减少瓦片加载时的色差。 */
 export const BASEMAP_BACKGROUND: Record<BasemapKind, string> = {
   imagery: "#141a13",
   esri: "#141a13",
-  vector: "#e8eef7",
-  hillshade: "#e6ece9",
-};
-
-/** Safari 浏览器界面及页面背景使用的底图近似色。 */
-export const BASEMAP_BROWSER_COLOR: Record<BasemapKind, string> = {
-  imagery: "#68755e",
-  esri: "#68755e",
   vector: "#e8eef7",
   hillshade: "#e6ece9",
 };
@@ -235,8 +209,7 @@ export const SOURCE_IDS = {
  * 使用内联 style 而非外部 style JSON：
  * 不依赖任何第三方 style 服务、不需要 access token、切换底图只是改图层可见性。
  *
- * backgroundColor 是瓦片还没加载出来时的背景色，
- * 跟着昼夜主题走（见 lib/theme/day-night.ts）。
+ * backgroundColor 是瓦片还没加载出来时的背景色，由初始底图决定。
  *
  * initialBasemap 决定哪些图层初始可见 —— 避免地图先闪一下默认底图再切过去。
  */

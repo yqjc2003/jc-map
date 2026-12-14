@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "maplibre-gl/dist/maplibre-gl.css";
 import "./globals.css";
 import { ThemeProvider } from "@/components/theme-provider";
-import { BASEMAP_BROWSER_COLOR, DEFAULT_BASEMAP, hasTiandituKey } from "@/lib/map/basemaps";
+import { DAY_END_HOUR, DAY_START_HOUR, THEME_META } from "@/lib/theme/day-night";
 
 export const metadata: Metadata = {
   title: "我的地图",
@@ -34,35 +34,42 @@ export const metadata: Metadata = {
  * viewportFit: "cover" 让页面延伸到刘海 / home 指示条区域，
  * 配合 CSS 里的 env(safe-area-inset-*) 让开安全区。
  *
- * themeColor 跟随底图，尽量与 Safari 浏览器界面相协调。
+ * theme-color 由首屏脚本创建，避免水合时 Next.js 再插入默认颜色。
  */
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   maximumScale: 5,
   viewportFit: "cover",
-  themeColor: BASEMAP_BROWSER_COLOR[DEFAULT_BASEMAP],
 };
+
+const tabbarColors = {
+  "--tabbar-day": THEME_META.day.themeColor,
+  "--tabbar-night": THEME_META.night.themeColor,
+} as React.CSSProperties;
 
 /**
  * 首屏防闪烁脚本
  *
  * 在 React 水合之前就按本地时间把 <html data-theme> 写好，
- * 否则服务端渲染出来的夜间样式会先闪一下再切到白天。
- *
- * 同时把 <html data-basemap> 也写好：页面根背景色（--bg-base）跟底图走，
- * iOS Safari 浏览器模式下的状态栏区 / 工具栏预留带就是拿它补色的，
- * 晚一步就会先闪一下主题色。
+ * 同时设置与导航栏同色的 theme-color，避免首屏出现异色边缘。
  *
  * 必须是**同步执行的原生内联 <script>**：
  * - 放在 <body> 里的第一个子元素，浏览器解析到它时立即执行，
  *   早于应用内容（加载遮罩）被解析和绘制；
  * - 不能用 next/script 的 beforeInteractive —— 它会被改写成
  *   `self.__next_s.push(...)`，要等运行时起来才执行，首帧仍会闪。
- *
- * 规则必须与 lib/theme/day-night.ts 保持一致（06:00 ~ 18:00 为白天）。
  */
-const THEME_INIT_SCRIPT = `(function(){try{var h=new Date().getHours();var t=(h>=6&&h<18)?"day":"night";var e=document.documentElement;e.dataset.theme=t;var b=new URLSearchParams(location.search).get("basemap");if(b!=="imagery"&&b!=="vector"&&b!=="hillshade"&&b!=="esri"){b="${DEFAULT_BASEMAP}";}else if(${hasTiandituKey ? "false" : "true"}&&b!=="esri"){b="esri";}e.dataset.basemap=b;var colors=${JSON.stringify(BASEMAP_BROWSER_COLOR)};var m=document.querySelectorAll('meta[name="theme-color"]');for(var i=0;i<m.length;i++){m[i].setAttribute("content",colors[b]);}}catch(_){}})();`;
+const THEME_INIT_SCRIPT = `(function(){
+  var hour = new Date().getHours();
+  var theme = hour >= ${DAY_START_HOUR} && hour < ${DAY_END_HOUR} ? "day" : "night";
+  var root = document.documentElement;
+  root.dataset.theme = theme;
+  var meta = document.createElement("meta");
+  meta.name = "theme-color";
+  meta.content = root.style.getPropertyValue("--tabbar-" + theme);
+  document.head.appendChild(meta);
+})();`;
 
 export default function RootLayout({
   children,
@@ -75,7 +82,7 @@ export default function RootLayout({
      * data-theme（避免白天模式闪一下夜间样式），这与服务端渲染的 <html>
      * 属性对不上。React 不会去改这个属性，只是会报一个告警，这里显式静音。
      */
-    <html lang="zh-CN" suppressHydrationWarning>
+    <html lang="zh-CN" style={tabbarColors} suppressHydrationWarning>
       <body>
         {/* 必须是 body 的第一个子元素：同步执行，早于首帧绘制 */}
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />

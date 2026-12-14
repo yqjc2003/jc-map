@@ -57,7 +57,6 @@ export function BasemapLayers({ basemap, annotation }: BasemapLayersProps) {
      *
      * 这层底是瓦片还没加载出来时露出来的，颜色必须和即将出现的底图同色调，
      * 否则切底图时会闪一下异色。
-     * 页面根背景色（--bg-base）也是同一套色板，见 lib/map/basemaps.ts。
      */
     if (map.getLayer(LAYER_IDS.background)) {
       map.setPaintProperty(

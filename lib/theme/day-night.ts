@@ -27,20 +27,17 @@ export interface ThemeMeta {
 }
 
 /**
- * 主题元信息表
- *
- * 注意：地图底色不在这里 —— 它跟的是**底图**而不是昼夜主题
- * （卫星影像本身是暗的，页面底色也必须跟着暗），
- * 见 lib/map/basemaps.ts 的 BASEMAP_BACKGROUND。
+ * 浏览器和导航栏使用与 --paper 相同的 RGB，去掉透明度以免底图透色。
+ * MapLibre 的瓦片背景仍由 lib/map/basemaps.ts 的 BASEMAP_BACKGROUND 决定。
  */
 export const THEME_META: Record<ThemeMode, ThemeMeta> = {
   day: {
     label: "白天模式",
-    themeColor: "#f8fafc",
+    themeColor: "#fbfbf9",
   },
   night: {
     label: "黑夜模式",
-    themeColor: "#0a0e17",
+    themeColor: "#14161a",
   },
 };
 

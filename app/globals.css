@@ -59,8 +59,8 @@
   --t-panel: 180ms ease-out;
   --theme-fade: 450ms;
 
-  /* ---- 页面底色（iOS Safari 预留带用，跟底图走，见下方 html[data-basemap]） ---- */
-  --bg-base: #e9ece2;
+  /* 与浏览器 theme-color 共用 app/layout.tsx 提供的不透明底栏色。 */
+  --tabbar-bg: var(--tabbar-day);
 
   /* ---- 控件尺寸（桌面 / 触摸端由媒体查询覆写） ---- */
   --icon-btn-size: 34px;
@@ -101,37 +101,19 @@ html[data-theme="night"] {
   --danger-tint: rgba(224, 129, 112, 0.12);
   --warn: #d6a75a;
 
-  --bg-base: #1b1e22;
+  --tabbar-bg: var(--tabbar-night);
 
   --on-accent: #15171b;
   color-scheme: dark;
 }
 
 /* ==========================================================================
-   2. 底图色板
-   ==========================================================================
-   页面根背景色（--bg-base）跟的是**底图**，不是昼夜主题。
-
-   原因（iPhone 真机截图像素实测）：
-   Safari 浏览器模式下文档只渲染在布局视口里，状态栏下沿与底部工具栏上沿
-   之间那两条带不在文档渲染范围内，Safari 拿**页面根背景色**去补。
-   卫星影像本身是暗的，页面底色也必须暗，否则上下两条带就是刺眼的白边。
-
-   取值与 lib/map/basemaps.ts 的 BASEMAP_BROWSER_COLOR 保持一致。
-   放在昼夜主题块之后：特异性相同，按源码顺序后者生效。
+   2. 浏览器与独立网页 App 的页面底色
    ========================================================================== */
 
-html[data-basemap="imagery"],
-html[data-basemap="esri"] {
-  --bg-base: #68755e;
-}
-
-html[data-basemap="vector"] {
-  --bg-base: #e8eef7;
-}
-
-html[data-basemap="hillshade"] {
-  --bg-base: #e6ece9;
+html,
+body {
+  background-color: var(--tabbar-bg);
 }
 
 /* ==========================================================================
@@ -157,12 +139,11 @@ body {
 
 body {
   font-family: var(--font);
-  background: var(--bg-base);
   color: var(--ink);
   font-size: 13px;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
-  transition: background-color var(--theme-fade), color var(--theme-fade);
+  transition: color var(--theme-fade);
 }
 
 /**
@@ -240,17 +221,6 @@ a {
   outline-offset: -2px;
 }
 
-/* Safari 浏览器栏使用底图背景色，网页顶部用渐变衔接地图 */
-html[data-ios-browser="true"] .map-container::after {
-  content: "";
-  position: fixed;
-  inset: 0 0 auto;
-  height: 56px;
-  z-index: 1;
-  pointer-events: none;
-  background: linear-gradient(to bottom, var(--bg-base), transparent);
-}
-
 /**
  * 可见区高度探针
  *
@@ -281,7 +251,7 @@ html[data-ios-browser="true"] .map-container::after {
   align-items: center;
   justify-content: center;
   gap: 12px;
-  background: var(--bg-base);
+  background: var(--tabbar-bg);
   z-index: 20;
   color: var(--ink-2);
   font-size: 13px;
@@ -1472,10 +1442,20 @@ html[data-ios-browser="true"] .map-container::after {
   grid-template-columns: repeat(3, 1fr);
   height: var(--tabbar-h);
   align-items: start;
-  background: var(--paper);
+  background: var(--tabbar-bg);
   border-top: 1px solid var(--rule-2);
   /* 让开 home 指示条 */
   padding: 0 env(safe-area-inset-right) var(--safe-bottom) env(safe-area-inset-left);
+}
+
+/* 在导航栏已有的底部留白内给 Safari 提供固定的取色区域，保留底栏在布局中的占位。 */
+.mobile-tabbar::after {
+  content: "";
+  position: fixed;
+  inset: auto 0 0;
+  height: var(--safe-bottom);
+  background-color: var(--tabbar-bg);
+  pointer-events: none;
 }
 
 .mobile-tabbar button {

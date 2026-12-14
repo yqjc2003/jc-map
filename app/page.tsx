@@ -55,7 +55,6 @@ import { BasemapLayers } from "@/components/map/basemap-layers";
 import { ProjectionController } from "@/components/map/projection-switch";
 import {
   DEFAULT_BASEMAP,
-  BASEMAP_BROWSER_COLOR,
   resolveBasemapKind,
   type BasemapKind,
 } from "@/lib/map/basemaps";
@@ -107,36 +106,6 @@ export default function HomePage() {
   const [serviceTab, setServiceTab] = useState<ServiceTab>("search");
 
   const isMobile = useIsMobile();
-
-  /* ---------------- iOS 浏览器模式标记 ---------------- */
-
-  useEffect(() => {
-    const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
-    const standalone =
-      (navigator as Navigator & { standalone?: boolean }).standalone === true ||
-      matchMedia("(display-mode: standalone)").matches ||
-      matchMedia("(display-mode: fullscreen)").matches;
-    if (ios && !standalone) document.documentElement.dataset.iosBrowser = "true";
-    return () => {
-      delete document.documentElement.dataset.iosBrowser;
-    };
-  }, []);
-
-  /**
-   * 底图色板：<html data-basemap> 决定页面根背景色
-   *
-   * iOS Safari 浏览器模式下，文档只渲染在布局视口里，
-   * 状态栏区和底部工具栏预留带由 Safari 拿页面根背景色去补，
-   * 所以这个属性必须跟着当前底图走，否则预留带会露出主题色的白边。
-   */
-  useEffect(() => {
-    document.documentElement.dataset.basemap = basemap;
-    document
-      .querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')
-      .forEach((meta) =>
-        meta.setAttribute("content", BASEMAP_BROWSER_COLOR[basemap])
-      );
-  }, [basemap]);
 
   // 支持用 URL 参数直接进入指定视图，方便分享：
   //   ?view=2d|tilt|globe    &basemap=imagery|vector|hillshade|esri

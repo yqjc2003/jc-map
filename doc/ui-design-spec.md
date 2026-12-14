@@ -71,7 +71,7 @@
 | 内高光 + 多层阴影 | `inset 0 1px 0 rgba(255,255,255,.16)` + 双层 `box-shadow` | 与"简洁大气"的目标相反 |
 | 强调色不一致 | `--accent: #78b7ff`，但 `.service-btn.primary` 硬编码 `#176dcc`，`.map-panel-tools .icon-btn.active` 硬编码 `#176dcc` | 同一页面两种蓝 |
 | CSS 双层覆盖 | `globals.css` 先写一套原始样式，第 1970 行起又追加一整套「轻量玻璃材质」覆盖 | `:root` 变量被写两遍；`.service-panel-header` padding 定义 4 次；移动端面板高度有 3 套并存规则（`620px` / `42dvh` / `≤360px` 第三套） |
-| 地图底色跟随底图 | `html[data-basemap=*]` 覆盖 `--bg-base` | 保留（iOS Safari 预留带需要），但要并入新令牌体系 |
+| 地图底色跟随底图 | MapLibre 背景图层使用 `BASEMAP_BACKGROUND` | 页面与 Safari 预留带跟随导航栏昼夜色 |
 
 ### 2.2 一致性层：四个面板各写各的
 
@@ -667,7 +667,7 @@ epeat(3, 1fr)，功能再多也不加格 |
 ### 9.3 不改的部分
 
 - 昼夜主题判定逻辑（`lib/theme/day-night.ts`）、首屏防闪脚本（`app/layout.tsx`）—— 保留，只是换成新变量
-- 底图色板与 `html[data-basemap]` 机制 —— 保留
+- 底图色板仅用于地图瓦片背景，页面与底部导航共用不透明的 `--tabbar-bg`
 - MapLibre 图层与交互注册机制（`registerInteractiveLayer`）—— 保留
 - 所有 API 客户端与代理路由 —— 保留
 - 台风 / 限飞区的语义配色表 —— 保留，只统一呈现

@@ -8,7 +8,7 @@
  *    CSS 变量据此整体换肤（所以视觉切换不依赖 React 重渲染）
  * 2. 到下一个切换点（06:00 / 18:00）自动重新判定；
  *    页面从后台切回、设备唤醒时也会重新核对（休眠会让定时器漂移）
- * 浏览器界面颜色由当前底图决定，见 app/page.tsx。
+ * 3. 同步导航栏与浏览器主题色。
  */
 
 import {
@@ -19,6 +19,7 @@ import {
   type ReactNode,
 } from "react";
 import {
+  THEME_META,
   msUntilNextSwitch,
   resolveTheme,
   type ThemeMode,
@@ -38,11 +39,17 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   // 所以用户看到的是「无闪烁」的切换）。
   const [theme, setTheme] = useState<ThemeMode>("night");
 
-  // 1. 判定 + 定时切换
+  // 首次挂载、定时切换和回到前台时均直接使用本地时间，避免写入初始占位主题。
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
 
-    const sync = () => setTheme(resolveTheme());
+    const sync = () => {
+      const current = resolveTheme();
+      document.documentElement.dataset.theme = current;
+      const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+      if (meta) meta.content = THEME_META[current].themeColor;
+      setTheme(current);
+    };
 
     const schedule = () => {
       if (timer) clearTimeout(timer);
@@ -71,11 +78,6 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       window.removeEventListener("focus", onWake);
     };
   }, []);
-
-  // 2. 落到 DOM 上：CSS 换肤
-  useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-  }, [theme]);
 
   return (
     <ThemeContext.Provider value={theme}>{children}</ThemeContext.Provider>

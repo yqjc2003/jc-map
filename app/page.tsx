@@ -107,6 +107,18 @@ export default function HomePage() {
 
   const isMobile = useIsMobile();
 
+  useEffect(() => {
+    const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
+    const standalone =
+      (navigator as Navigator & { standalone?: boolean }).standalone === true ||
+      matchMedia("(display-mode: standalone)").matches ||
+      matchMedia("(display-mode: fullscreen)").matches;
+    if (isIOS && !standalone) document.documentElement.dataset.iosBrowser = "true";
+    return () => {
+      delete document.documentElement.dataset.iosBrowser;
+    };
+  }, []);
+
   // 支持用 URL 参数直接进入指定视图，方便分享：
   //   ?view=2d|tilt|globe    &basemap=imagery|vector|hillshade|esri
   useEffect(() => {

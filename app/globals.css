@@ -216,6 +216,17 @@ a {
   height: 100lvh;
 }
 
+/* Blend the iOS browser edge into the map using the dock color. */
+html[data-ios-browser="true"] .map-container::after {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto;
+  height: 56px;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(to bottom, var(--tabbar-bg), transparent);
+}
+
 .map-canvas canvas:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;

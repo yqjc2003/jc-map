@@ -781,6 +781,138 @@ html[data-theme="night"] .maplibregl-ctrl-attrib-button {
   border-color: var(--border-strong);
 }
 
+/* ===== 地形夸张拖动条 =====
+ *
+ * 挂在「图层」行的展开区里（触发器左侧、两个开关之前）。
+ *
+ * 外观跟同一行的图标按钮是一套的：
+ * 半透明玻璃底 + 一圈细边，尺寸也按 30px（触摸端 40px）对齐，
+ * 展开时整行看上去是「一条控制条」，而不是图标里插了块异物。
+ *
+ * 轨道自绘、thumb 自绘，只为了两件事：
+ * 1. 已填充部分用 accent 色。原生 range 在各浏览器里
+ *    对「已填充 / 未填充」的取色不一致（Safari 只染左侧），
+ *    用 --terrain-fill 画一条渐变最稳；
+ * 2. 深色底图 + 毛玻璃的背景下，原生 thumb 会糊在一起看不清。
+ */
+.terrain-slider {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 8px;
+  background: var(--icon-btn-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: var(--text-muted);
+  transition: all var(--transition);
+  /*
+   * 轨道本身要吃掉指针事件：拖到轨道上的任意一点都应该跳到那个位置，
+   * 不能被行容器的 mouseenter / mouseleave 抢先处理。
+   */
+  cursor: pointer;
+}
+
+/* 行的展开态里，滑块跟着其它按钮一起转不透明底 */
+.map-toolbar .toolbar-row.is-open .terrain-slider {
+  background: var(--icon-btn-bg-solid);
+  border-color: var(--border-strong);
+}
+
+/* 没有开 3D 地形时（或地图还没就绪）置灰 */
+.terrain-slider.is-disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.terrain-slider-range {
+  /*
+   * 触摸端必须显式写 none：
+   * 全局给 input 设的 touch-action: manipulation 允许浏览器接管平移手势，
+   * 手指按住 thumb 横拖时会被判成「拖动页面」，滑块反而不动。
+   */
+  touch-action: none;
+  -webkit-appearance: none;
+  appearance: none;
+  width: 96px;
+  height: 4px;
+  margin: 0;
+  border-radius: 999px;
+  background: linear-gradient(
+    to right,
+    var(--accent) 0%,
+    var(--accent) var(--terrain-fill, 0%),
+    var(--border-strong) var(--terrain-fill, 0%),
+    var(--border-strong) 100%
+  );
+  cursor: pointer;
+}
+
+.terrain-slider-range:disabled {
+  cursor: not-allowed;
+}
+
+/* ---- thumb：Safari / Chrome 各一套伪元素，属性不能合并写 ---- */
+
+.terrain-slider-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 2px solid var(--accent);
+  box-shadow: 0 1px 4px rgba(5, 15, 30, 0.45);
+  cursor: grab;
+  transition: transform var(--transition);
+}
+
+.terrain-slider-range::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 2px solid var(--accent);
+  box-shadow: 0 1px 4px rgba(5, 15, 30, 0.45);
+  cursor: grab;
+  transition: transform var(--transition);
+}
+
+/* 拖动中 / 悬停时把 thumb 略微放大，给出「抓住了」的反馈 */
+.terrain-slider-range:active::-webkit-slider-thumb {
+  transform: scale(1.2);
+  cursor: grabbing;
+}
+
+.terrain-slider-range:active::-moz-range-thumb {
+  transform: scale(1.2);
+  cursor: grabbing;
+}
+
+/* Firefox 的轨道默认有一层内阴影，这里清掉，跟自绘轨道对齐 */
+.terrain-slider-range::-moz-range-track {
+  background: transparent;
+  border: none;
+}
+
+/* 倍率读数：等宽数字，拖动时数字跳动不会把整条滑块挤得左右晃 */
+.terrain-slider-value {
+  min-width: 34px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum";
+  text-align: right;
+  white-space: nowrap;
+  color: var(--text-muted);
+  /* 数字别被选中（拖动时容易变成选文本） */
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+
 /** 独立于按钮的加载指示（用于面板内的行内 spinner） */
 .icon-spin {
   animation: spin 1s linear infinite;
@@ -1660,9 +1792,11 @@ html[data-theme="night"] .maplibregl-ctrl-attrib-button {
   /*
    * 移动端 GPU 性能有限，毛玻璃（backdrop-filter: blur）在中低端手机上
    * 会明显拖慢滚动与地图交互，这里关掉并改用不透明背景。
+   * 地形夸张滑块也是浮在地图上的控件，一并关掉。
    */
   .service-panel,
-  .icon-btn {
+  .icon-btn,
+  .terrain-slider {
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
   }
@@ -1898,6 +2032,37 @@ body {
   backdrop-filter: blur(18px) saturate(145%);
 }
 
+/*
+ * 地形夸张滑块与本行图标按钮同一套玻璃材质
+ *
+ * 必须写在这里（而不是上面那段原始样式里）：
+ * .map-toolbar .icon-btn 是 38px 高、18px 模糊，
+ * 滑块要跟它齐平成一条，高度与材质就得一起改，
+ * 否则展开时同一条控制带上会出现「一高一矮、一哑一亮」的割裂感。
+ */
+.terrain-slider {
+  height: 38px;
+  background: var(--glass-control);
+  border: 1px solid var(--glass-highlight);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), var(--glass-control-shadow);
+  -webkit-backdrop-filter: blur(18px) saturate(145%);
+  backdrop-filter: blur(18px) saturate(145%);
+}
+
+.map-toolbar .toolbar-row.is-open .terrain-slider {
+  background: var(--icon-btn-bg-solid);
+  border-color: var(--glass-highlight);
+}
+
+.terrain-slider-range {
+  width: 104px;
+  height: 5px;
+}
+
+.terrain-slider-value {
+  color: var(--text-dim);
+}
+
 .map-toolbar .icon-btn,
 .map-panel-tools .icon-btn,
 .map-locate-btn { width: 38px; height: 38px; }
@@ -1971,7 +2136,59 @@ button:focus-visible, a:focus-visible, input:focus-visible {
   .service-section { padding: 0.875rem 1rem; }
 }
 
+/* ===== 地形夸张滑块 · 触摸端尺寸 =====
+ *
+ * 放在玻璃材质段落**之后**：那里把 .terrain-slider 的高度统一成 38px，
+ * 触摸端要多给一点便于瞄准，两者特异性相同，只能靠源码顺序决胜。
+ *
+ * 高度刻意**不跟着 .icon-btn 的 40px 走**：
+ * .map-toolbar .icon-btn 在后面把工具栏按钮定成了 38px（玻璃那一段），
+ * 滑块必须跟同行的按钮齐平，所以这里只放大轨道和 thumb，高度保持 38px。
+ */
+@media (pointer: coarse) {
+  .terrain-slider {
+    gap: 8px;
+    padding: 0 10px;
+  }
+
+  .terrain-slider-range {
+    width: 118px;
+    height: 6px;
+  }
+
+  .terrain-slider-range::-webkit-slider-thumb {
+    width: 16px;
+    height: 16px;
+  }
+
+  .terrain-slider-range::-moz-range-thumb {
+    width: 16px;
+    height: 16px;
+  }
+
+  .terrain-slider-value {
+    font-size: 12px;
+  }
+}
+
+/* 超窄屏（≤360px）再收一收，避免整行顶到屏幕左缘 */
+@media (max-width: 360px) {
+  .terrain-slider-range {
+    width: 84px;
+  }
+
+  .terrain-slider {
+    gap: 5px;
+    padding: 0 7px;
+  }
+
+  .terrain-slider-value {
+    min-width: 30px;
+  }
+}
+
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .service-panel, .map-copyright-body, .map-locate-error, .map-error { background: var(--panel-solid); }
   .map-toolbar .icon-btn, .map-panel-tools .icon-btn:not(.active), .map-locate-btn, .map-copyright-button { background: var(--surface-solid); }
+  .terrain-slider { background: var(--surface-solid); }
 }

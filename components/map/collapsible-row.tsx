@@ -19,6 +19,8 @@
  * 这里用 matchMedia("(hover: hover)") 区分设备，两套逻辑互不干扰。
  *
  * 展开时选项从触发按钮左侧铺开，因此整列的右边缘始终保持对齐。
+ * 需要滑块这类「不是开关」的控件时，用 extra 挂到选项左侧，
+ * 拖动期间靠 pinOpen 保住展开态（详见 props 注释）。
  */
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
@@ -49,6 +51,13 @@ interface CollapsibleRowProps {
   /** 展开后的选项 */
   options: ToolbarOption[];
   /**
+   * 展开时铺在选项**左侧**的附加控件（本行里带滑块的场景）
+   *
+   * 「地形夸张」拖动条就挂在这里：它不是一个开关，
+   * 但属于「图层」这一组，收起时不占位置，展开时和开关并排。
+   */
+  extra?: ReactNode;
+  /**
    * 触发按钮是否处于「当前启用」的高亮态
    *
    * 互斥行（投影 / 底图）恒为 true —— 触发图标就是当前项；
@@ -62,6 +71,15 @@ interface CollapsibleRowProps {
    * 用小圆点提示本组里还有别的项处于开启状态。
    */
   indicator?: boolean;
+  /**
+   * 是否强制保持展开（拖动滑块期间）
+   *
+   * 桌面端靠鼠标离开回缩：拖着滑块一路拖到行外再松手，
+   * 鼠标一旦离开本行，整行（连同滑块）会当场收起来，
+   * 手感很别扭。拖动期间把这个值置为 true，
+   * 松手后再放开，让「移开才收起」恢复正常。
+   */
+  pinOpen?: boolean;
 }
 
 export function CollapsibleRow({
@@ -69,8 +87,10 @@ export function CollapsibleRow({
   triggerIcon,
   triggerLabel,
   options,
+  extra,
   triggerActive = false,
   indicator = false,
+  pinOpen = false,
 }: CollapsibleRowProps) {
   const [expanded, setExpanded] = useState(false);
   /** 设备是否支持真 hover（桌面端） */
@@ -91,10 +111,20 @@ export function CollapsibleRow({
     if (hoverCapable) setExpanded(true);
   }, [hoverCapable]);
 
-  /** 桌面端：鼠标移开自动回缩 */
+  /** 桌面端：鼠标移开自动回缩（拖动滑块期间不回缩） */
   const handleMouseLeave = useCallback(() => {
-    if (hoverCapable) setExpanded(false);
-  }, [hoverCapable]);
+    if (hoverCapable && !pinOpen) setExpanded(false);
+  }, [hoverCapable, pinOpen]);
+
+  /** 拖动结束（pinOpen 由 true 变 false）时补一次回缩判断 */
+  useEffect(() => {
+    if (pinOpen) return;
+    if (!hoverCapable) return;
+    // 松手时鼠标可能已经不在本行内，此时按「鼠标不在」处理
+    const row = rowRef.current;
+    if (!row) return;
+    if (!row.matches(":hover")) setExpanded(false);
+  }, [pinOpen, hoverCapable]);
 
   /** 触摸端：轻点触发按钮展开 / 再点收起 */
   const handleTriggerClick = useCallback(() => {
@@ -142,6 +172,8 @@ export function CollapsibleRow({
     >
       {/* 选项铺在触发按钮左侧：展开时整列右边缘依然对齐 */}
       <div className="toolbar-options">
+        {extra}
+
         {options.map((option) => (
           <button
             key={option.key}

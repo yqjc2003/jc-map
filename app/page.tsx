@@ -34,6 +34,7 @@ import {
   PROJECTION_MODES,
   type ProjectionMode,
 } from "@/lib/map/map-config";
+import { DEFAULT_TERRAIN_EXAGGERATION } from "@/lib/map/terrain";
 
 const MapView = dynamic(() => import("@/components/map/map-view"), {
   ssr: false,
@@ -51,6 +52,8 @@ export default function HomePage() {
   const [basemap, setBasemap] = useState<BasemapKind>(DEFAULT_BASEMAP);
   const [annotation, setAnnotation] = useState(true);
   const [terrain, setTerrain] = useState(true);
+  /* 地形夸张倍率：1 倍 = 原始高程，默认略微拉伸 */
+  const [exaggeration, setExaggeration] = useState(DEFAULT_TERRAIN_EXAGGERATION);
   const [activePanel, setActivePanel] = useState<PanelKind | null>(null);
 
   useEffect(() => {
@@ -108,6 +111,8 @@ export default function HomePage() {
           onAnnotationChange={setAnnotation}
           terrain={terrain}
           onTerrainChange={setTerrain}
+          exaggeration={exaggeration}
+          onExaggerationChange={setExaggeration}
         />
 
         <ServicePanel

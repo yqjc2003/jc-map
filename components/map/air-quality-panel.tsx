@@ -10,6 +10,13 @@ import { FeedPanel, localTime, OverviewButton, Results, SwitchRow, useFeed, type
 import { useObservations } from "./use-observations";
 import { ListRow } from "./list-row";
 
+const cityGroups = [...new Set(CHINA_CITIES.map(c => c.province))]
+  .sort((a, b) => a.localeCompare(b, "zh-CN"))
+  .map(province => ({
+    province,
+    cities: CHINA_CITIES.filter(c => c.province === province).sort((a, b) => a.name.localeCompare(b.name, "zh-CN")),
+  }));
+
 export function AirQualityPanel(props: FeedProps) {
   const { map } = useMap();
   const [city, setCity] = useState("");
@@ -34,7 +41,7 @@ export function AirQualityPanel(props: FeedProps) {
     const id = "jc-air-grid";
     map.addSource(id, { type: "geojson", data: airGrid(data.samples) });
     map.addLayer({ id, type: "fill", source: id,
-      paint: { "fill-opacity": 0.48, "fill-color": ["get", "color"], "fill-antialias": false } }, "jc-air-points");
+      paint: { "fill-opacity": ["get", "opacity"], "fill-color": ["get", "color"], "fill-antialias": false } }, "jc-air-points");
     return () => {
       if (map.getLayer(id)) map.removeLayer(id);
       if (map.getSource(id)) map.removeSource(id);
@@ -46,9 +53,9 @@ export function AirQualityPanel(props: FeedProps) {
     <div className="sec">
       <select className="field" aria-label="空气质量范围" value={city} onChange={e => setCity(e.target.value)}>
         <option value="">全国主要城市</option>
-        <optgroup label="城市周边网格">
-          {CHINA_CITIES.map(c => <option key={c.id} value={c.id}>{c.name}周边</option>)}
-        </optgroup>
+        {cityGroups.map(({ province, cities }) => <optgroup key={province} label={province}>
+          {cities.map(c => <option key={c.id} value={c.id}>{c.name}周边</option>)}
+        </optgroup>)}
       </select>
       {city && <SwitchRow label="显示网格插值热力面" value={heat} onChange={setHeat} />}
       <div className="air-bands">{airBands.map(([, color, text]) =>

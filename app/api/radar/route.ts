@@ -3,7 +3,7 @@ import type { RadarFrame } from "@/lib/api/observations";
 import { cached, failure, result, upstream } from "@/lib/server/feed";
 
 const catalogs = cached<RadarFrame[]>(120000, 2, 900000);
-const pngs = cached<ArrayBuffer>(1800000, 22);
+const pngs = cached<ArrayBuffer>(1800000, 5);
 
 async function national() {
   const html = await (await upstream("https://www.nmc.cn/publish/radar/chinaall.html")).text();

@@ -1,6 +1,11 @@
 import type { FeatureCollection, Polygon } from "geojson";
 import { airColor, gridSize, gridStep, type AirSample } from "@/lib/api/air-quality";
 
+function fade(position: number) {
+  const t = Math.min(1, position, gridSize - 1 - position);
+  return t * t * (3 - 2 * t);
+}
+
 // 以网格编号定位四角。缺测单元留空，避免把缺失值当成 0 或在边缘外推。
 export function airGrid(samples: AirSample[]): FeatureCollection<Polygon> {
   const features: FeatureCollection<Polygon>["features"] = [];
@@ -19,7 +24,9 @@ export function airGrid(samples: AirSample[]): FeatureCollection<Polygon> {
         const v = (y + 0.5) / divisions;
         const color = airColor(Math.round(south * (1 - v) + north * v));
         const w = a.lon + x * step, s = a.lat + y * step;
-        features.push({ type: "Feature", properties: { color }, geometry: { type: "Polygon",
+        // 在最外一格内平滑过渡到透明，四角同时沿两个方向衰减。
+        const opacity = 0.48 * fade(i % gridSize + u) * fade(Math.floor(i / gridSize) + v);
+        features.push({ type: "Feature", properties: { color, opacity }, geometry: { type: "Polygon",
           coordinates: [[[w, s], [w+step, s], [w+step, s+step], [w, s+step], [w, s]]] } });
       }
     }

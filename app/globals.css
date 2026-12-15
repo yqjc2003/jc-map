@@ -277,6 +277,40 @@ html[data-ios-browser="true"] .map-container::after {
   animation: spin 0.8s linear infinite;
 }
 
+.map-notice {
+  position: fixed;
+  top: max(12px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  z-index: 21;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 4px 4px 12px;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--rule-2);
+  border-left: 3px solid var(--warn);
+  border-radius: var(--r-ctl);
+  font-size: 13px;
+}
+.map-notice button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--icon-btn-size);
+  height: var(--icon-btn-size);
+  color: var(--ink-2);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+@media (min-width: 769px) and (max-width: 1160px) {
+  .map-notice { left: 380px; transform: none; max-width: calc(100vw - 460px); }
+}
+
 .map-error {
   position: absolute;
   top: 50%;

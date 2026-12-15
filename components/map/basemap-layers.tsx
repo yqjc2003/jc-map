@@ -21,7 +21,7 @@
 
 import { useEffect } from "react";
 import { useMap } from "./map-context";
-import { BASEMAP_BACKGROUND, LAYER_IDS } from "@/lib/map/basemaps";
+import { applyBasemap } from "@/lib/map/basemaps";
 import type { BasemapKind } from "@/lib/map/basemaps";
 
 interface BasemapLayersProps {
@@ -35,44 +35,7 @@ export function BasemapLayers({ basemap, annotation }: BasemapLayersProps) {
   const { map, ready } = useMap();
 
   useEffect(() => {
-    if (!map || !ready) return;
-
-    const setVisibility = (layerId: string, visible: boolean) => {
-      if (!map.getLayer(layerId)) return;
-      map.setLayoutProperty(
-        layerId,
-        "visibility",
-        visible ? "visible" : "none"
-      );
-    };
-
-    // 底图四选一
-    setVisibility(LAYER_IDS.imagery, basemap === "imagery");
-    setVisibility(LAYER_IDS.vector, basemap === "vector");
-    setVisibility(LAYER_IDS.hillshade, basemap === "hillshade");
-    setVisibility(LAYER_IDS.esri, basemap === "esri");
-
-    /*
-     * 底色跟着当前底图走
-     *
-     * 这层底是瓦片还没加载出来时露出来的，颜色必须和即将出现的底图同色调，
-     * 否则切底图时会闪一下异色。
-     */
-    if (map.getLayer(LAYER_IDS.background)) {
-      map.setPaintProperty(
-        LAYER_IDS.background,
-        "background-color",
-        BASEMAP_BACKGROUND[basemap]
-      );
-    }
-
-    // 注记跟随底图类型，且只有一层可见（否则两套注记会叠在一起）
-    const useVectorAnnotation = basemap === "vector";
-    setVisibility(
-      LAYER_IDS.imageryAnnotation,
-      annotation && !useVectorAnnotation
-    );
-    setVisibility(LAYER_IDS.vectorAnnotation, annotation && useVectorAnnotation);
+    if (map && ready) applyBasemap(map, basemap, annotation);
   }, [map, ready, basemap, annotation]);
 
   return null;

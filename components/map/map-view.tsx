@@ -22,7 +22,8 @@ import {
   buildStyle,
   BASEMAP_BACKGROUND,
   getBasemaps,
-  LAYER_IDS,
+  applyBasemap,
+  tileFailureMonitor,
 } from "@/lib/map/basemaps";
 import { DEFAULT_VIEW, MAX_PITCH } from "@/lib/map/map-config";
 import { reverseGeocode } from "@/lib/map/tianditu/api";
@@ -46,10 +47,12 @@ function escapeHtml(text: string): string {
 export default function MapView({
   children,
   initialBasemap = "imagery",
+  onTileFailure,
 }: {
   children?: ReactNode;
   /** 初始底图（URL 参数可能在挂载后才生效，用 ref 跟进最新值） */
   initialBasemap?: BasemapKind;
+  onTileFailure: () => void;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   /** 可见区高度探针（CSS 里写的 100dvh），用来量出被浏览器工具栏盖住的高度 */
@@ -114,8 +117,6 @@ export default function MapView({
         setWorkerUrl(WORKER_URL);
 
         // 2. 创建 Map 实例
-        //    不做任何探测与自动回退：选哪个底图就加载哪个，
-        //    天地图拉不到（域名白名单不匹配等）就让它空着。
         const basemaps = getBasemaps();
         // 天地图图层不存在（未配置 key）时只能用 Esri
         const initialBasemap: BasemapKind =
@@ -150,25 +151,25 @@ export default function MapView({
           if (disposed) return;
           if (timeoutId) clearTimeout(timeoutId);
           const loadedMap = map as Map;
-          // 加载完成时再对一次底色：style 载入前 setPaintProperty 无效
-          loadedMap.setPaintProperty(
-            LAYER_IDS.background,
-            "background-color",
-            BASEMAP_BACKGROUND[initialBasemap]
-          );
           setCtxValue((prev) => ({ ...prev, map: loadedMap, ready: true, error: null }));
+        });
+
+        const recordTile = tileFailureMonitor();
+        const visible = (layer: string) => map?.getLayoutProperty(layer, "visibility") === "visible";
+        map.on("sourcedata", e => {
+          if (e.tile && e.sourceId) recordTile(e.sourceId, true, visible);
         });
 
         // 4. 错误监听：worker 加载失败时 MapLibre 只抛 error 事件，不会自动提示
         map.on("error", (e) => {
           const message = e?.error?.message ?? "未知错误";
-          const sourceId = (e as { sourceId?: string }).sourceId;
-          const isTileError = Boolean((e as { tile?: unknown }).tile) || Boolean(sourceId);
-
-          // 瓦片加载失败（403 域名不匹配 / 404 等）只记日志，不弹错误框：
-          // 底图是用户自己选的，加载不出来就让它空着，不该用提示框打断。
-          if (isTileError) {
-            console.warn("[map] 瓦片加载失败:", message);
+          if (disposed || !map) return;
+          const { sourceId, tile } = e as { sourceId?: string; tile?: unknown };
+          if (tile || sourceId) {
+            if (tile && sourceId && recordTile(sourceId, false, visible)) {
+              applyBasemap(map, "esri", false);
+              onTileFailure();
+            }
             return;
           }
 
@@ -266,7 +267,7 @@ export default function MapView({
         mapRef.current = null;
       }
     };
-  }, []);
+  }, [onTileFailure]);
 
   /**
    * 可见区高度补偿

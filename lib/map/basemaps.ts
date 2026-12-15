@@ -9,10 +9,10 @@
  * - ter_w  地形晕渲
  *
  * 未配置天地图 key 时没有天地图图层，底图组里只有免 key 的 Esri World Imagery。
- * 已配置的图层**不会自动回退**：选哪个就加载哪个。
+ * 天地图连续加载失败时，页面会提示并切换到 Esri。
  */
 
-import type { MapOptions } from "maplibre-gl";
+import type { Map as MapLibreMap, MapOptions } from "maplibre-gl";
 
 /**
  * MapLibre 接受的 style 定义
@@ -146,10 +146,7 @@ const ESRI_SOURCE: RasterSourceSpec = {
 /**
  * 构造当前生效的底图资源集合
  *
- * 天地图的图层只要配置了 key 就一律建进 style ——
- * 选哪个底图就加载哪个，**不做任何自动回退**：
- * 天地图不可用（域名白名单不匹配等）时用户看到的就是一片空白，
- * 这是用户自己的选择，不该被应用悄悄改成别的底图。
+ * 配置 key 后保留所有底图源，降级后仍可手动切回重试。
  */
 export function getBasemaps(): BasemapBundle {
   if (hasTiandituKey) {
@@ -202,6 +199,45 @@ export const SOURCE_IDS = {
   vectorAnnotation: "jc-vector-annotation-src",
   hillshade: "jc-hillshade-src",
 } as const;
+
+const tiandituLayers = new Map<string, string>([
+  [SOURCE_IDS.imagery, LAYER_IDS.imagery],
+  [SOURCE_IDS.vector, LAYER_IDS.vector],
+  [SOURCE_IDS.hillshade, LAYER_IDS.hillshade],
+  [SOURCE_IDS.imageryAnnotation, LAYER_IDS.imageryAnnotation],
+  [SOURCE_IDS.vectorAnnotation, LAYER_IDS.vectorAnnotation],
+]);
+
+/** 只计当前可见的天地图瓦片。各源独立计数，注记成功不能掩盖底图失败。 */
+export function tileFailureMonitor() {
+  const failures = new Map<string, number>();
+  return (sourceId: string, success: boolean, visible: (layer: string) => boolean) => {
+    const layer = tiandituLayers.get(sourceId);
+    if (!layer) return false;
+    if (success || !visible(layer)) {
+      failures.delete(sourceId);
+      return false;
+    }
+    const count = (failures.get(sourceId) ?? 0) + 1;
+    failures.set(sourceId, count);
+    if (count < 3) return false;
+    failures.clear();
+    return true;
+  };
+}
+
+// 首屏瓦片可能在 map.load 之前报错，初始化和后续切换共用同一套可见性规则。
+export function applyBasemap(map: MapLibreMap, basemap: BasemapKind, annotation: boolean) {
+  for (const kind of ["imagery", "vector", "hillshade", "esri", "imageryAnnotation", "vectorAnnotation"] as const) {
+    const layer = LAYER_IDS[kind];
+    if (!map.getLayer(layer)) continue;
+    const visible = kind === "vectorAnnotation" ? annotation && basemap === "vector"
+      : kind === "imageryAnnotation" ? annotation && basemap !== "vector"
+      : kind === basemap;
+    map.setLayoutProperty(layer, "visibility", visible ? "visible" : "none");
+  }
+  map.setPaintProperty(LAYER_IDS.background, "background-color", BASEMAP_BACKGROUND[basemap]);
+}
 
 /**
  * 构造 MapLibre 内联 style

@@ -29,6 +29,7 @@
  */
 
 import {
+  useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -47,7 +48,7 @@ import { ListRow } from "./list-row";
 import { PanelFrame } from "./panel-frame";
 import type { ServiceTab } from "./panel-kinds";
 import * as tdt from "@/lib/map/tianditu/api";
-import { clampMapBound } from "@/lib/map/map-config";
+import { CHINA_SEARCH_BOUNDS, clampMapBound } from "@/lib/map/map-config";
 import type { SearchPoi } from "@/lib/map/tianditu/types";
 import {
   EMPTY_FEATURE_COLLECTION,
@@ -141,15 +142,17 @@ export function ServicePanel({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const invalidateRequest = useCallback(() => {
+    request.current++;
+    pendingFocus.current = null;
+  }, []);
+
   // 离开页签后，旧请求不得覆盖新结果、错误提示或地图视角。
   useEffect(() => {
     setBusy(false);
     setError(null);
-    return () => {
-      request.current++;
-      pendingFocus.current = null;
-    };
-  }, [open, tab]);
+    return invalidateRequest;
+  }, [open, tab, invalidateRequest]);
 
   /* ---------------- 搜索 ---------------- */
   const [keyword, setKeyword] = useState("");
@@ -206,19 +209,21 @@ export function ServicePanel({
       });
 
       if (id !== request.current) return;
-      let pois = response.pois ?? [];
+      let pois = tdt.searchPoints(response);
 
       // 普通搜索受地图范围限制，视野内没有结果时改用「地名搜索」（queryType=7）
       if (pois.length === 0) {
         const fallback = await tdt.searchPlaces({
           keyWord: keyword.trim(),
           queryType: 7,
+          level: 12,
+          mapBound: clampMapBound(CHINA_SEARCH_BOUNDS),
           start: 0,
           count: 20,
           show: 1,
         });
         if (id !== request.current) return;
-        pois = fallback.pois ?? [];
+        pois = tdt.searchPoints(fallback);
       }
 
       // 仍然无结果时用地理编码兜底（地址 → 坐标）

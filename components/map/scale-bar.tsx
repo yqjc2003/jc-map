@@ -31,30 +31,14 @@ const MAX_WIDTH = 100;
 const RULER_HEIGHT = 9;
 
 /** 刻度尺竖线的长度（像素） */
-const TICK_HEIGHT = 6;/** 一个刻度状态：刻度尺像素长度 + 对应的距离文字 */
+const TICK_HEIGHT = 6;
+
+/** 一个刻度状态：刻度尺像素长度 + 对应的距离文字 */
 interface ScaleState {
   /** 刻度尺的像素长度 */
   px: number;
   /** 距离文字，例如 "500 km" */
   label: string;
-}
-
-/**
- * 把任意长度收成 1/2/5 × 10ⁿ 的「整数感」数值
- *
- * 比例尺代表的距离必须是好读的整数（50 m / 200 m / 5 km），
- * 否则 "483.7 m" 这种数字挂在地图上没有任何参考价值。
- */
-function niceDistance(meters: number): number {
-  if (!Number.isFinite(meters) || meters <= 0) return 0;
-
-  const exp = Math.floor(Math.log10(meters));
-  const base = 10 ** exp;
-  const ratio = meters / base;
-
-  // 1 / 2 / 5 三档就够用了，再细分会让刻度尺显得琐碎
-  const step = ratio >= 5 ? 5 : ratio >= 2 ? 2 : 1;
-  return step * base;
 }
 
 /**

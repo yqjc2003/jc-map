@@ -1,0 +1,141 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { gridSize, gridStep } from "@/lib/api/air-quality";
+import { airGrid } from "@/lib/map/air-grid";
+import { SOURCE_IDS, tileFailureMonitor } from "@/lib/map/basemaps";
+
+// 只给模拟的 fetch 使用测试值，真实网络不可参与回归测试。
+process.env.NEXT_PUBLIC_TIANDITU_KEY = "test";
+const alarms = import("@/lib/api/alarm-location");
+
+test("地点搜索在没有 POI 时直接使用行政区代表点", async () => {
+  const { searchPoints } = await import("@/lib/map/tianditu/api");
+  const area = { name: "庐江县", lonlat: "117.29,31.26" };
+  assert.deepEqual(searchPoints({ area }), [{ ...area, address: "行政区中心" }]);
+  assert.deepEqual(searchPoints({ area: [area], pois: [] }), searchPoints({ area }));
+  const station = { name: "合肥南站", lonlat: "117.29,31.80" };
+  assert.deepEqual(searchPoints({ area, pois: [station] }), [station]);
+});
+
+test("超出行政区范围的毕节坐标不落图，改用正向地理编码", async t => {
+  const { searchPoints } = await import("@/lib/map/tianditu/api");
+  const { locateMissingAlarms } = await alarms;
+  const area = { name: "毕节市", bound: "103.6,26.36,106.72,27.78", lonlat: "104.422445,33.189265" };
+  const location = { lon: "105.280911", lat: "27.306043", level: "区县及以上级行政区划" };
+  assert.deepEqual(searchPoints({ area }), []);
+  const fetch = t.mock.method(globalThis, "fetch", async (url: string) =>
+    Response.json(new URL(url).pathname === "/geocoder" ? { location } : { area }));
+  const hits = await locateMissingAlarms(["毕节市"], new AbortController().signal);
+  assert.equal(hits.get("毕节市")?.lat, 27.306043);
+  assert.equal(fetch.mock.callCount(), 2);
+});
+
+test("解析完整行政区，保留县级市、自治县与旗", async () => {
+  const { parseAdminRegion } = await alarms;
+  for (const [input, province, city, county] of [
+    ["安徽省合肥市庐江县", "安徽", "合肥市", "庐江县"],
+    ["广西壮族自治区桂林市龙胜各族自治县", "广西", "桂林市", "龙胜各族自治县"],
+    ["新疆维吾尔自治区阿克苏地区库车市", "新疆", "阿克苏地区", "库车市"],
+    ["内蒙古自治区锡林郭勒盟正蓝旗", "内蒙古", "锡林郭勒盟", "正蓝旗"],
+    ["云南省大理白族自治州大理市", "云南", "大理白族自治州", "大理市"],
+    ["香港特别行政区中西区", "香港", "", "中西区"],
+    ["北京市海淀区", "北京", "北京", "海淀区"],
+    ["吉林市船营区", "", "吉林市", "船营区"],
+  ]) assert.deepEqual(parseAdminRegion(input), { province, city, county });
+});
+
+test("只用同省城市，区分城市中心与省会示意，本地定位零请求", async t => {
+  const { locateMissingAlarms, localAlarmPosition } = await alarms;
+  const fetch = t.mock.method(globalThis, "fetch", () => { throw Error(); });
+  const cases = [
+    ["安徽省合肥市庐江县", "合肥", "城市中心"],
+    ["安徽省芜湖市湾沚区", "芜湖", "城市中心"],
+    ["广东深圳市南山区", "深圳", "城市中心"],
+    ["江苏省苏州市昆山市", "苏州", "城市中心"],
+    ["山西省阳泉市平定县", "太原", "省会示意"],
+    ["安徽省苏州市", "合肥", "省会示意"],
+    ["宁夏回族自治区", "银川", "省会示意"],
+    ["重庆市沙坪坝区", "重庆", "城市中心"],
+    ["柳州市", "柳州", "城市中心"],
+  ];
+  const points = await locateMissingAlarms(cases.map(c => c[0]), new AbortController().signal);
+  for (const [input, name, note] of cases) {
+    assert.equal(points.get(input)?.name, name);
+    assert.equal(points.get(input)?.note, note);
+  }
+  assert.equal(localAlarmPosition("未知县"), null);
+  assert.equal(fetch.mock.callCount(), 0);
+});
+
+test("403 不再请求地理编码，三次后跳过剩余地区，未命中也缓存", async t => {
+  const { locateMissingAlarms, lookupAlarm } = await alarms;
+  let active = 0, peak = 0;
+  const fetch = t.mock.method(globalThis, "fetch", async () => {
+    peak = Math.max(peak, ++active);
+    await new Promise(done => setTimeout(done, 5));
+    active--;
+    return Response.json({ code: 301007 }, { status: 403 });
+  });
+  const names = Array.from({length: 10}, (_, i) => "未知" + i + "县");
+  const results = await locateMissingAlarms(names, new AbortController().signal);
+  assert.equal(results.size, names.length);
+  assert.ok([...results.values()].every(v => v === null));
+  assert.equal(peak, 3);
+  assert.equal(fetch.mock.callCount(), 3);
+  assert.equal(lookupAlarm(names[0]), null);
+  assert.equal(lookupAlarm(names[9]), undefined);
+});
+
+test("网络候选可命中中间市名，优先区县，重复地区合并", async t => {
+  const { locateMissingAlarms } = await alarms;
+  const fetch = t.mock.method(globalThis, "fetch", async () => Response.json({ area: [
+    { name: "阳泉市", lonlat: "113,38" }, { name: "平定县", lonlat: "114,37" },
+  ] }));
+  const results = await locateMissingAlarms(["阳泉市郊区", "阳泉市郊区", "阳泉市平定县"], new AbortController().signal);
+  assert.equal(results.get("阳泉市郊区")?.lon, 113);
+  assert.equal(results.get("阳泉市平定县")?.lon, 114);
+  assert.equal(fetch.mock.callCount(), 2);
+});
+
+test("切页取消时不再查询或写入失败缓存", async t => {
+  const { locateMissingAlarms, lookupAlarm } = await alarms;
+  const controller = new AbortController();
+  const fetch = t.mock.method(globalThis, "fetch", async () => {
+    controller.abort();
+    return Response.json({});
+  });
+  await locateMissingAlarms(["待定位县", "下一县"], controller.signal);
+  assert.equal(fetch.mock.callCount(), 1);
+  assert.equal(lookupAlarm("待定位县"), undefined);
+});
+
+test("只统计可见天地图同源连续失败，成功重置，忽略 Esri 和业务层", () => {
+  const record = tileFailureMonitor();
+  const visible = () => true;
+  for (const id of ["jc-radar", SOURCE_IDS.esri]) {
+    for (let i = 0; i < 4; i++) assert.equal(record(id, false, visible), false);
+  }
+  const id = SOURCE_IDS.imagery;
+  assert.equal(record(id, false, visible), false);
+  assert.equal(record(id, false, visible), false);
+  assert.equal(record(id, true, visible), false);
+  assert.equal(record(id, false, visible), false);
+  assert.equal(record(id, false, () => false), false);
+  assert.equal(record(id, false, visible), false);
+  assert.equal(record(SOURCE_IDS.imageryAnnotation, true, visible), false);
+  assert.equal(record(id, false, visible), false);
+  assert.equal(record(id, false, visible), true);
+});
+
+test("AQI 外圈平滑衰减，中心透明度不变，缺测不插值", () => {
+  const samples = Array.from({length: gridSize ** 2}, (_, i) => ({
+    id: "city-" + i, name: "", lon: (i % gridSize) * gridStep, lat: Math.floor(i / gridSize) * gridStep,
+    us: 70, eu: null, pm: null, time: 0,
+  }));
+  const { features } = airGrid(samples);
+  const opacity = features.map(f => f.properties!.opacity);
+  assert.equal(Math.max(...opacity), 0.48);
+  assert.ok(opacity[0] < opacity[1] && opacity[1] < opacity[2]);
+  assert.equal(opacity[0], opacity.at(-1));
+  assert.ok(airGrid(samples.slice(1)).features.length < features.length);
+});

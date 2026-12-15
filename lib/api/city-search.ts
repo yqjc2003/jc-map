@@ -69,32 +69,28 @@ function parseLonLat(text?: string): { lon: number; lat: number } | null {
  * mapBound 固定用中国境内的范围（见 lib/map/map-config.ts）。
  */
 export async function searchAdministrativeAreas(
-  keyword: string
+  keyword: string,
+  signal?: AbortSignal
 ): Promise<{ name: string; lon: number; lat: number }[]> {
-  try {
-    const result = await searchPlaces({
-      keyWord: keyword,
-      queryType: 1,
-      start: 0,
-      count: 10,
-      level: 12,
-      mapBound: `${CHINA_SEARCH_BOUNDS.west},${CHINA_SEARCH_BOUNDS.south},${CHINA_SEARCH_BOUNDS.east},${CHINA_SEARCH_BOUNDS.north}`,
-      show: 1,
-    });
+  const result = await searchPlaces({
+    keyWord: keyword,
+    queryType: 1,
+    start: 0,
+    count: 10,
+    level: 12,
+    mapBound: `${CHINA_SEARCH_BOUNDS.west},${CHINA_SEARCH_BOUNDS.south},${CHINA_SEARCH_BOUNDS.east},${CHINA_SEARCH_BOUNDS.north}`,
+    show: 1,
+  }, signal);
 
-    return extractSearchAreas(result)
-      .map((area) => {
-        const point = parseLonLat(area.lonlat);
-        if (!point || !area.name) return null;
-        return { name: area.name, lon: point.lon, lat: point.lat };
-      })
-      .filter(
-        (item): item is { name: string; lon: number; lat: number } => item !== null
-      );
-  } catch {
-    // 天地图不可用（含限流）时静默降级，交给下一级数据源
-    return [];
-  }
+  return extractSearchAreas(result)
+    .map((area) => {
+      const point = parseLonLat(area.lonlat);
+      if (!point || !area.name) return null;
+      return { name: area.name, lon: point.lon, lat: point.lat };
+    })
+    .filter(
+      (item): item is { name: string; lon: number; lat: number } => item !== null
+    );
 }
 
 /**
@@ -104,25 +100,19 @@ export async function searchAdministrativeAreas(
  * 例如 "London" 会命中内蒙古一个叫「London」的景点，
  * 所以必须检查 level 字段，只认「行政区划」。
  */
-export async function searchByGeocode(
-  keyword: string
-): Promise<{ name: string; lon: number; lat: number } | null> {
-  try {
-    const result = await geocode(keyword);
-    const location = result.location;
-    if (!location) return null;
+export async function searchByGeocode(keyword: string, signal?: AbortSignal) {
+  const result = await geocode(keyword, signal);
+  const location = result.location;
+  if (!location) return null;
 
-    // 兴趣点（POI）匹配不可信，丢掉
-    if (!location.level || !location.level.includes("行政区划")) return null;
+  // 兴趣点（POI）匹配不可信，丢掉
+  if (!location.level || !location.level.includes("行政区划")) return null;
 
-    const lon = Number(location.lon);
-    const lat = Number(location.lat);
-    if (!Number.isFinite(lon) || !Number.isFinite(lat)) return null;
+  const lon = Number(location.lon);
+  const lat = Number(location.lat);
+  if (!Number.isFinite(lon) || !Number.isFinite(lat)) return null;
 
-    return { name: keyword, lon, lat };
-  } catch {
-    return null;
-  }
+  return { name: keyword, lon, lat };
 }
 
 /**
@@ -173,7 +163,7 @@ export async function searchCitiesOnline(
 
   if (hasTiandituKey) {
     // 1) 行政区划搜索 —— 名称最标准
-    const areas = await searchAdministrativeAreas(key);
+    const areas = await searchAdministrativeAreas(key).catch(() => []);
     for (const area of areas) {
       push({
         id: candidateId("tianditu", area.lon, area.lat),
@@ -188,7 +178,7 @@ export async function searchCitiesOnline(
 
     // 2) 没命中时用正向地理编码兜底
     if (areas.length === 0) {
-      const hit = await searchByGeocode(key);
+      const hit = await searchByGeocode(key).catch(() => null);
       if (hit) {
         push({
           id: candidateId("tianditu", hit.lon, hit.lat),

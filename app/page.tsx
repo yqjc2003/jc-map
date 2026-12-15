@@ -34,6 +34,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import dynamic from "next/dynamic";
+import { IconX } from "@/lib/icons";
 import { Toolbar, type MapViewControls } from "@/components/map/toolbar";
 import { ServicePanel } from "@/components/map/service-panel";
 import { WeatherPanel } from "@/components/map/weather-panel";
@@ -89,6 +90,12 @@ export default function HomePage() {
   // 未配置天地图 key 时没有天地图底图，默认落在 Esri 影像上
   const [basemap, setBasemap] = useState<BasemapKind>(DEFAULT_BASEMAP);
   const [annotation, setAnnotation] = useState(true);
+  const [fallbackNotice, setFallbackNotice] = useState(false);
+  const handleTileFailure = useCallback(() => {
+    setBasemap("esri");
+    setAnnotation(false);
+    setFallbackNotice(true);
+  }, []);
   const [terrain, setTerrain] = useState(true);
   /* 地形夸张倍率：UI 跟手值 */
   const [exaggeration, setExaggeration] = useState(DEFAULT_TERRAIN_EXAGGERATION);
@@ -172,9 +179,9 @@ export default function HomePage() {
     mode,
     onModeChange: setMode,
     basemap,
-    onBasemapChange: setBasemap,
+    onBasemapChange: kind => { setFallbackNotice(false); setBasemap(kind); },
     annotation,
-    onAnnotationChange: setAnnotation,
+    onAnnotationChange: value => { setFallbackNotice(false); setAnnotation(value); },
     terrain,
     onTerrainChange: setTerrain,
     exaggeration,
@@ -184,7 +191,15 @@ export default function HomePage() {
 
   return (
     <main className="page-main">
-      <MapView initialBasemap={basemap}>
+      <MapView initialBasemap={basemap} onTileFailure={handleTileFailure}>
+        {fallbackNotice && (
+          <div className="map-notice" role="status">
+            <span>天地图加载失败，已切换至 Esri 影像并关闭道路标注。</span>
+            <button type="button" aria-label="关闭底图提示" onClick={() => setFallbackNotice(false)}>
+              <IconX size={16} />
+            </button>
+          </div>
+        )}
         {/* 地图控制器始终挂载，切换布局、关闭抽屉均不影响地图。 */}
         <ProjectionController mode={mode} />
         <BasemapLayers basemap={basemap} annotation={annotation} />

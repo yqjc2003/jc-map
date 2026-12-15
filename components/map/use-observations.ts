@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Popup, type GeoJSONSource, type MapLayerMouseEvent } from "maplibre-gl";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Popup, type GeoJSONSource, type MapMouseEvent } from "maplibre-gl";
 import type { Location } from "@/lib/api/observations";
 import { useMap } from "./map-context";
 import { flyToPoint } from "./camera";
@@ -43,6 +43,7 @@ export function useObservations(name: string, points: Observation[], zoom: numbe
   const source = "jc-" + name;
   const layer = source + "-points";
   const [selected, setSelected] = useState("");
+  const popup = useRef<Popup | null>(null);
   const index = useMemo(() => new Map(points.map(p => [p.id, p])), [points]);
 
   useEffect(() => {
@@ -76,29 +77,48 @@ export function useObservations(name: string, points: Observation[], zoom: numbe
         properties: { id: p.id, color: p.color, radius: p.radius ?? 6 },
       })),
     });
-    const click = (event: MapLayerMouseEvent) => {
-      const id = event.features?.[0]?.properties?.id;
-      if (id) setSelected(String(id));
-    };
-    map.on("click", layer, click);
-    return () => { map.off("click", layer, click); };
-  }, [map, points, source, layer]);
+  }, [map, points, source]);
 
   useEffect(() => {
     if (!map) return;
-    const p = index.get(selected);
-    if (!p && selected) setSelected("");
-    map.setPaintProperty(layer, "circle-stroke-width", ["case", ["==", ["get", "id"], selected], 3, 1.3]);
-    if (!p) return;
-    const next = new Popup({ maxWidth: "264px", offset: 9, focusAfterOpen: false })
-      .setLngLat([p.lon, p.lat]).setDOMContent(details(p)).addTo(map);
+    const click = (event: MapMouseEvent) => {
+      const id = map.queryRenderedFeatures(event.point, { layers: [layer] })[0]?.properties?.id;
+      setSelected(id == null ? "" : String(id));
+    };
+    map.on("click", click);
+    return () => { map.off("click", click); };
+  }, [map, layer]);
+
+  // 弹窗实例跟随地图，内容和坐标跟随选中的记录。
+  useEffect(() => {
+    if (!map) return;
+    const next = new Popup({ maxWidth: "264px", offset: 9, focusAfterOpen: false, closeOnClick: false });
+    popup.current = next;
     const dismiss = () => setSelected("");
     next.on("close", dismiss);
     return () => {
       next.off("close", dismiss);
       next.remove();
+      popup.current = null;
     };
-  }, [map, layer, index, selected]);
+  }, [map]);
+
+  useEffect(() => {
+    map?.setPaintProperty(layer, "circle-stroke-width", ["case", ["==", ["get", "id"], selected], 3, 1.3]);
+  }, [map, layer, selected]);
+
+  const point = index.get(selected);
+  useEffect(() => {
+    const current = popup.current;
+    if (!map || !current) return;
+    if (!point) {
+      if (current.isOpen()) current.remove();
+      if (selected) setSelected("");
+      return;
+    }
+    current.setLngLat([point.lon, point.lat]).setDOMContent(details(point));
+    if (!current.isOpen()) current.addTo(map);
+  }, [map, point, selected]);
 
   const focus = useCallback((id: string) => {
     const point = index.get(id);

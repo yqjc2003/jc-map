@@ -19,6 +19,7 @@ import type {
   AdministrativeResult,
   GeoCodingResult,
   ReverseGeoCodingResult,
+  SearchPoi,
   SearchPostStr,
   SearchResult,
 } from "./types";
@@ -38,7 +39,7 @@ export const hasTiandituKey = TIANDITU_KEY.length > 0;
 /** 天地图业务错误码 → 可读提示 */
 const ERROR_HINTS: Record<number, string> = {
   301007:
-    "域名不匹配：请到天地图 API 控制台把当前域名（含 localhost 与 Vercel 域名）加入该 token 的域名白名单",
+    "天地图域名不匹配。本地请用 127.0.0.1 访问，线上请核对应用的域名白名单",
   301012: "Key 权限类型为浏览器端，请使用浏览器访问",
   300000: "天地图服务异常，请稍后再试",
   302010: "天地图请求过于频繁（token 已限流），请稍后再试",
@@ -79,7 +80,7 @@ const DEFAULT_TIMEOUT_MS = 20_000;
 async function requestText(
   path: string,
   params: Record<string, string | number | undefined>,
-  options: { timeoutMs?: number } = {}
+  options: { timeoutMs?: number; signal?: AbortSignal } = {}
 ): Promise<string> {
   if (!hasTiandituKey) {
     throw new TiandituError("未配置 NEXT_PUBLIC_TIANDITU_KEY，无法调用天地图服务");
@@ -103,7 +104,7 @@ async function requestText(
   try {
     const response = await fetch(url.toString(), {
       headers: { Accept: "application/json, text/xml, */*" },
-      signal: controller.signal,
+      signal: options.signal ? AbortSignal.any([controller.signal, options.signal]) : controller.signal,
     });
     text = await response.text();
     try {
@@ -173,7 +174,7 @@ async function requestText(
 async function request<T>(
   path: string,
   params: Record<string, string | number | undefined>,
-  options: { timeoutMs?: number } = {}
+  options: { timeoutMs?: number; signal?: AbortSignal } = {}
 ): Promise<T> {
   const text = await requestText(path, params, options);
   try {
@@ -188,11 +189,11 @@ async function request<T>(
  * ============================================================ */
 
 /** 地名搜索 V2.0 */
-export function searchPlaces(params: SearchPostStr): Promise<SearchResult> {
+export function searchPlaces(params: SearchPostStr, signal?: AbortSignal): Promise<SearchResult> {
   return request<SearchResult>("/v2/search", {
     type: "query",
     postStr: JSON.stringify(params),
-  });
+  }, { signal });
 }
 
 /**
@@ -209,7 +210,24 @@ export function extractSearchAreas(result: SearchResult): {
 }[] {
   const area = result.area;
   if (!area) return [];
-  return Array.isArray(area) ? area : [area];
+  // 部分行政区的 lonlat 落在其自身 bound 之外，丢弃后由调用方继续地名搜索或地理编码。
+  return (Array.isArray(area) ? area : [area]).filter(({ lonlat, bound }) => {
+    if (!lonlat) return false;
+    const [lon, lat] = lonlat.split(",").map(Number);
+    if (!Number.isFinite(lon) || !Number.isFinite(lat) || Math.abs(lon) > 180 || Math.abs(lat) > 90) return false;
+    if (!bound) return true;
+    const [west, south, east, north] = bound.split(",").map(Number);
+    if (!(west < east && south < north)) return true;
+    return west <= lon && lon <= east && south <= lat && lat <= north;
+  });
+}
+
+/** 搜索地名时行政区代表点放在 area 中，可能没有 pois。 */
+export function searchPoints(result: SearchResult): SearchPoi[] {
+  if (result.pois?.length) return result.pois;
+  return extractSearchAreas(result)
+    .filter(area => area.name)
+    .map(({ name, lonlat }) => ({ name, lonlat, address: "行政区中心" }));
 }
 
 /* ============================================================
@@ -217,10 +235,10 @@ export function extractSearchAreas(result: SearchResult): {
  * ============================================================ */
 
 /** 正向地理编码：地址 → 坐标 */
-export function geocode(keyWord: string): Promise<GeoCodingResult> {
+export function geocode(keyWord: string, signal?: AbortSignal): Promise<GeoCodingResult> {
   return request<GeoCodingResult>("/geocoder", {
     ds: JSON.stringify({ keyWord }),
-  });
+  }, { signal });
 }
 
 /** 坐标点 */

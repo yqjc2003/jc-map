@@ -135,11 +135,11 @@ export function ViewDrawer({
             <button
               type="button"
               className="tgl"
-              aria-pressed={annotation && basemapAvailable.imagery}
+              aria-pressed={annotation}
               aria-label="道路标注"
               onClick={() => onAnnotationChange(!annotation)}
-              disabled={!ready || !basemapAvailable.imagery}
-              title={basemapAvailable.imagery ? "道路标注" : "未配置天地图，无法显示标注"}
+              disabled={!ready}
+              title="道路标注（OpenFreeMap 矢量路名）"
             />
           </div>
         </div>

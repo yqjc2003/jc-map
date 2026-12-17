@@ -2,7 +2,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { gridSize, gridStep } from "@/lib/api/air-quality";
 import { airGrid } from "@/lib/map/air-grid";
-import { SOURCE_IDS, tileFailureMonitor } from "@/lib/map/basemaps";
+import {
+  LAYER_IDS,
+  SOURCE_IDS,
+  buildStyle,
+  getBasemaps,
+  tileFailureMonitor,
+} from "@/lib/map/basemaps";
 
 // 只给模拟的 fetch 使用测试值，真实网络不可参与回归测试。
 process.env.NEXT_PUBLIC_TIANDITU_KEY = "test";
@@ -125,6 +131,39 @@ test("只统计可见天地图同源连续失败，成功重置，忽略 Esri �
   assert.equal(record(SOURCE_IDS.imageryAnnotation, true, visible), false);
   assert.equal(record(id, false, visible), false);
   assert.equal(record(id, false, visible), true);
+});
+
+test("道路标注走 OpenFreeMap 矢量源，天地图栅格注记保留但默认隐藏", () => {
+  const style = buildStyle(getBasemaps(), "#0a0e17", "imagery");
+  const source = (style.sources as Record<string, { type: string; url: string }>)[
+    SOURCE_IDS.openFreeMap
+  ];
+  assert.equal(source.type, "vector");
+  assert.equal(source.url, "https://tiles.openfreemap.org/planet");
+  assert.ok(style.glyphs, "symbol 图层必须有 glyphs 端点");
+  assert.ok(style.sprite);
+
+  const layer = style.layers.find(l => l.id === LAYER_IDS.roadLabels) as {
+    type: string;
+    "source-layer": string;
+    layout: Record<string, unknown>;
+    paint: Record<string, unknown>;
+  };
+  assert.equal(layer.type, "symbol");
+  assert.equal(layer["source-layer"], "transportation_name");
+  assert.equal(layer.layout["symbol-placement"], "line");
+  assert.equal(layer.layout["text-pitch-alignment"], "viewport");
+  assert.equal(layer.layout["text-keep-upright"], true);
+  assert.equal(layer.paint["text-halo-width"], 1.4);
+
+  // 栅格注记图层保留在 style 里，只是默认不可见（两套字会重叠）
+  for (const id of [LAYER_IDS.imageryAnnotation, LAYER_IDS.vectorAnnotation]) {
+    const legacy = style.layers.find(l => l.id === id) as {
+      layout: { visibility: string };
+    } | undefined;
+    // 未配置天地图 key 时这些图层根本不会创建
+    if (legacy) assert.equal(legacy.layout.visibility, "none");
+  }
 });
 
 test("AQI 外圈平滑衰减，中心透明度不变，缺测不插值", () => {

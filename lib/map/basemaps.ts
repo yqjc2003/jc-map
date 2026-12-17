@@ -8,6 +8,10 @@
  * - cva_w  矢量注记
  * - ter_w  地形晕渲
  *
+ * 道路标注另走 OpenFreeMap 的 MVT 矢量瓦片（transportation_name 图层），
+ * 文字由 MapLibre symbol 图层在屏幕空间渲染，倾斜 / 旋转视角下不会像栅格
+ * 注记那样把字压在地面上。天地图栅格注记代码保留，但默认关闭（见下）。
+ *
  * 未配置天地图 key 时没有天地图图层，底图组里只有免 key 的 Esri World Imagery。
  * 天地图连续加载失败时，页面会提示并切换到 Esri。
  */
@@ -49,6 +53,33 @@ const TIANDITU_ATTRIBUTION = "© 国家地理信息公共服务平台 天地图"
 /** Esri 回退影像版权声明 */
 const ESRI_ATTRIBUTION =
   "Tiles © Esri — Esri, Maxar, Earthstar Geographics, and the GIS User Community";
+
+/**
+ * OpenFreeMap 矢量瓦片：道路标注数据源
+ *
+ * 免 key、无请求次数限制、允许商用，数据来自 OSM（每周更新）。
+ * 用 TileJSON 而不是写死瓦片 URL —— 上游会把瓦片目录按构建版本滚动，
+ * 写死 URL 会在下次构建后失效。
+ */
+const OPENFREEMAP_TILEJSON = "https://tiles.openfreemap.org/planet";
+/** 只渲染文字不使用图标，但 MapLibre 要求 style 根节点声明 sprite */
+const OPENFREEMAP_SPRITE = "https://tiles.openfreemap.org/sprites/ofm_f384/ofm";
+/** symbol 图层必需的 SDF 字形端点（含 Noto Sans 中文） */
+const OPENFREEMAP_GLYPHS =
+  "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf";
+const OPENFREEMAP_ATTRIBUTION =
+  '<a href="https://openfreemap.org" target="_blank">OpenFreeMap</a> ' +
+  '<a href="https://www.openmaptiles.org/" target="_blank">&copy; OpenMapTiles</a> ' +
+  'Data from <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a>';
+
+/**
+ * 天地图栅格注记（cia/cva）是否随「道路标注」开关一起显示
+ *
+ * 默认 false：栅格注记的文字是烤进 PNG 的，倾斜视角下会趴在地面、方向固定，
+ * 与新的矢量路名叠加还会在同一条路上出现两套字。
+ * 想恢复旧行为把这里改成 true 即可，图层和可见性代码都原样保留。
+ */
+const LEGACY_TIANDITU_ANNOTATION = false;
 
 /** 栅格 source 定义 */
 export interface RasterSourceSpec {
@@ -188,6 +219,7 @@ export const LAYER_IDS = {
   imageryAnnotation: "jc-imagery-annotation",
   vectorAnnotation: "jc-vector-annotation",
   hillshade: "jc-hillshade",
+  roadLabels: "jc-road-labels",
 } as const;
 
 /** source id 常量 */
@@ -198,6 +230,7 @@ export const SOURCE_IDS = {
   imageryAnnotation: "jc-imagery-annotation-src",
   vectorAnnotation: "jc-vector-annotation-src",
   hillshade: "jc-hillshade-src",
+  openFreeMap: "jc-openfreemap-src",
 } as const;
 
 const tiandituLayers = new Map<string, string>([
@@ -227,15 +260,46 @@ export function tileFailureMonitor() {
 }
 
 // 首屏瓦片可能在 map.load 之前报错，初始化和后续切换共用同一套可见性规则。
-export function applyBasemap(map: MapLibreMap, basemap: BasemapKind, annotation: boolean) {
+export function applyBasemap(
+  map: MapLibreMap,
+  basemap: BasemapKind,
+  annotation: boolean,
+  /** 是否显示 OpenFreeMap 矢量道路标注（默认显示） */
+  roadLabels = true
+) {
   for (const kind of ["imagery", "vector", "hillshade", "esri", "imageryAnnotation", "vectorAnnotation"] as const) {
     const layer = LAYER_IDS[kind];
     if (!map.getLayer(layer)) continue;
-    const visible = kind === "vectorAnnotation" ? annotation && basemap === "vector"
-      : kind === "imageryAnnotation" ? annotation && basemap !== "vector"
+    const legacy = LEGACY_TIANDITU_ANNOTATION && annotation;
+    const visible = kind === "vectorAnnotation" ? legacy && basemap === "vector"
+      : kind === "imageryAnnotation" ? legacy && basemap !== "vector"
       : kind === basemap;
     map.setLayoutProperty(layer, "visibility", visible ? "visible" : "none");
   }
+
+  /*
+   * 矢量路名的可见性与配色只在此处改，避免和底图切换互相覆盖。
+   * 亮底图（矢量 / 地形晕染）用深字白描边，影像底图用白字深描边。
+   */
+  if (map.getLayer(LAYER_IDS.roadLabels)) {
+    map.setLayoutProperty(
+      LAYER_IDS.roadLabels,
+      "visibility",
+      roadLabels ? "visible" : "none"
+    );
+    const light = basemap === "vector" || basemap === "hillshade";
+    map.setPaintProperty(
+      LAYER_IDS.roadLabels,
+      "text-color",
+      light ? "#333333" : "#ffffff"
+    );
+    map.setPaintProperty(
+      LAYER_IDS.roadLabels,
+      "text-halo-color",
+      light ? "#ffffff" : "rgba(10, 14, 23, 0.85)"
+    );
+  }
+
   map.setPaintProperty(LAYER_IDS.background, "background-color", BASEMAP_BACKGROUND[basemap]);
 }
 
@@ -317,16 +381,17 @@ export function buildStyle(
    * 放在最后才能保证「地名标注」永远压在
    * 卫星影像 / 矢量地图 / 地形晕染 / Esri 影像 之上，不会被晕染层盖住。
    *
-   * 注记类型跟着底图走：矢量底图用 cva，其余用 cia，
-   * 否则两套注记会叠在一起。
+   * 两套注记（cia / cva）都保留在 style 里，但初始不可见：
+   * 道路标注现在由下面的 OpenFreeMap 矢量图层承担。
+   * 想恢复旧行为，除了把 LEGACY_TIANDITU_ANNOTATION 改为 true，
+   * 还要把这里的初始值按底图设为 visible，避免首屏闪一下。
    */
-  const vectorBase = initialBasemap === "vector";
   if (basemaps.imageryAnnotation) {
     pushRaster(
       SOURCE_IDS.imageryAnnotation,
       LAYER_IDS.imageryAnnotation,
       basemaps.imageryAnnotation,
-      vectorBase ? "none" : "visible"
+      "none"
     );
   }
   if (basemaps.vectorAnnotation) {
@@ -334,13 +399,65 @@ export function buildStyle(
       SOURCE_IDS.vectorAnnotation,
       LAYER_IDS.vectorAnnotation,
       basemaps.vectorAnnotation,
-      vectorBase ? "visible" : "none"
+      "none"
     );
   }
+
+  /*
+   * OpenFreeMap 道路标注（矢量）
+   *
+   * 只取 transportation_name 一个 source-layer，不叠加它的底图要素：
+   * 底图仍由天地图 / Esri 决定，这里只借路段的名称几何。
+   *
+   * 关键参数（解决栅格注记在 3D 视角下的老问题）：
+   * - symbol-placement: line        —— 路名沿道路走向排布
+   * - text-rotation-alignment: map  —— 在地图上跟随道路方向
+   * - text-pitch-alignment: viewport —— 倾斜时字仍朝向屏幕，不趴在地面
+   * - text-keep-upright: true       —— 旋转地图时字不会倒过来
+   */
+  sources[SOURCE_IDS.openFreeMap] = {
+    type: "vector",
+    url: OPENFREEMAP_TILEJSON,
+    attribution: OPENFREEMAP_ATTRIBUTION,
+  };
+  layers.push({
+    id: LAYER_IDS.roadLabels,
+    type: "symbol",
+    source: SOURCE_IDS.openFreeMap,
+    "source-layer": "transportation_name",
+    minzoom: 12,
+    layout: {
+      visibility: "visible",
+      "symbol-placement": "line",
+      "symbol-spacing": 200,
+      "text-field": [
+        "coalesce",
+        ["get", "name:zh"],
+        ["get", "name:zh-Hans"],
+        ["get", "name"],
+      ],
+      "text-font": ["Noto Sans Regular"],
+      "text-size": 12,
+      "text-rotation-alignment": "map",
+      "text-pitch-alignment": "viewport",
+      "text-keep-upright": true,
+      "text-max-angle": 25,
+      "text-allow-overlap": false,
+      "text-optional": true,
+    },
+    paint: {
+      "text-color": "#ffffff",
+      "text-halo-color": "rgba(10, 14, 23, 0.85)",
+      "text-halo-width": 1.4,
+      "text-halo-blur": 0.6,
+    },
+  });
 
   return {
     version: 8,
     sources: sources as StyleSpec["sources"],
+    sprite: OPENFREEMAP_SPRITE,
+    glyphs: OPENFREEMAP_GLYPHS,
     layers: layers as StyleSpec["layers"],
   } as StyleSpec;
 }

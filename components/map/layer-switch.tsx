@@ -5,8 +5,9 @@
  *
  * 拆成**两行独立开关**，而不是挤在同一行（规范 §5.4）：
  *
- * - **道路标注**：天地图 cia / cva 注记（影像注记 / 矢量注记），
- *   默认开启，且图层永远位于底图之上。它跟地形没有任何关系，单独占一行。
+ * - **道路标注**：OpenFreeMap 矢量路名（transportation_name），
+ *   默认开启，位于底图之上。文字在屏幕空间渲染，倾斜 / 旋转视角下
+ *   不会像栅格注记那样方向固定。它跟地形没有任何关系，单独占一行。
  * - **3D 地形**：栅格 DEM（Terrarium）驱动 MapLibre 的 terrain，
  *   用于替代天地图「三维地形服务」——后者只提供 Cesium 插件接口。
  * - **地形夸张**：1 ~ 10 倍的垂直拉伸，滑块挂在 3D 地形这一行的展开区里，
@@ -29,7 +30,6 @@ import { IconMountainFilled, IconRoadSign } from "@/lib/icons";
 import { useMap } from "./map-context";
 import { CollapsibleRow } from "./collapsible-row";
 import { TerrainExaggerationSlider } from "./terrain-exaggeration-slider";
-import { hasTiandituKey } from "@/lib/map/basemaps";
 import { clampExaggeration } from "@/lib/map/terrain";
 
 interface LayerSwitchProps {
@@ -99,9 +99,9 @@ export function LayerSwitch({
       <CollapsibleRow
         label="道路标注"
         triggerIcon={<IconRoadSign size={16} />}
-        triggerLabel="道路标注（天地图 cia / cva 注记，始终位于底图之上）"
-        triggerActive={annotation && hasTiandituKey}
-        triggerDisabled={!ready || !hasTiandituKey}
+        triggerLabel="道路标注（OpenFreeMap 矢量路名，倾斜视角文字朝向屏幕）"
+        triggerActive={annotation}
+        triggerDisabled={!ready}
         toggleOnTrigger
         onToggle={() => onAnnotationChange(!annotation)}
       />

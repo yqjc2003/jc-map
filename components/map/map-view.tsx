@@ -164,6 +164,17 @@ export default function MapView({
         map.on("error", (e) => {
           const message = e?.error?.message ?? "未知错误";
           if (disposed || !map) return;
+
+          /*
+           * 矢量路名走境外 CDN（OpenFreeMap 的瓦片 / glyph / sprite）。
+           * 这些资源偶尔加载失败时 MapLibre 会抛 error，但底图完全可用，
+           * 不能让它冒出「地图加载失败」的整屏遮罩，也不能触发天地图降级。
+           */
+          if (/openfreemap|glyph|sprite|font/i.test(message)) {
+            console.warn("[map] 矢量标注资源加载失败（不影响底图）:", message);
+            return;
+          }
+
           const { sourceId, tile } = e as { sourceId?: string; tile?: unknown };
           if (tile || sourceId) {
             if (tile && sourceId && recordTile(sourceId, false, visible)) {

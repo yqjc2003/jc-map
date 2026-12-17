@@ -93,7 +93,6 @@ export default function HomePage() {
   const [fallbackNotice, setFallbackNotice] = useState(false);
   const handleTileFailure = useCallback(() => {
     setBasemap("esri");
-    setAnnotation(false);
     setFallbackNotice(true);
   }, []);
   const [terrain, setTerrain] = useState(true);
@@ -194,7 +193,7 @@ export default function HomePage() {
       <MapView initialBasemap={basemap} onTileFailure={handleTileFailure}>
         {fallbackNotice && (
           <div className="map-notice" role="status">
-            <span>天地图加载失败，已切换至 Esri 影像并关闭道路标注。</span>
+            <span>天地图加载失败，已切换至 Esri 影像。</span>
             <button type="button" aria-label="关闭底图提示" onClick={() => setFallbackNotice(false)}>
               <IconX size={16} />
             </button>

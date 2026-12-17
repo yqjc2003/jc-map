@@ -17,6 +17,10 @@
  *
  * 注记图层在 style 数组里排在最后（见 lib/map/basemaps.ts），
  * 因此「地名标注」永远压在底图之上，不会被地形晕染盖住。
+ *
+ * 道路标注现在由 OpenFreeMap 矢量路名图层承担；天地图栅格注记 cia / cva
+ * 代码保留但默认关闭。两者的可见性都统一走 applyBasemap，
+ * 避免底图切换和图层开关互相覆盖。
  */
 
 import { useEffect } from "react";
@@ -27,16 +31,22 @@ import type { BasemapKind } from "@/lib/map/basemaps";
 interface BasemapLayersProps {
   /** 当前底图 */
   basemap: BasemapKind;
-  /** 是否显示地名标注 */
+  /** 是否显示标注（保留的天地图栅格注记 cia / cva） */
   annotation: boolean;
+  /** 是否显示 OpenFreeMap 矢量道路标注，默认跟随 annotation */
+  roadLabels?: boolean;
 }
 
-export function BasemapLayers({ basemap, annotation }: BasemapLayersProps) {
+export function BasemapLayers({
+  basemap,
+  annotation,
+  roadLabels = annotation,
+}: BasemapLayersProps) {
   const { map, ready } = useMap();
 
   useEffect(() => {
-    if (map && ready) applyBasemap(map, basemap, annotation);
-  }, [map, ready, basemap, annotation]);
+    if (map && ready) applyBasemap(map, basemap, annotation, roadLabels);
+  }, [map, ready, basemap, annotation, roadLabels]);
 
   return null;
 }

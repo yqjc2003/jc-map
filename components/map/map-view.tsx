@@ -178,7 +178,9 @@ export default function MapView({
           const { sourceId, tile } = e as { sourceId?: string; tile?: unknown };
           if (tile || sourceId) {
             if (tile && sourceId && recordTile(sourceId, false, visible)) {
-              applyBasemap(map, "esri", false);
+              // 立刻把底图切到 Esri；道路标注回落到默认的 OpenFreeMap
+              // （父组件的 onTileFailure 会同步把 state 里的天地图注记改成默认值）
+              applyBasemap(map, "esri", "openfreemap");
               onTileFailure();
             }
             return;

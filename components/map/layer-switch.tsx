@@ -1,42 +1,61 @@
 "use client";
 
 /**
- * 图层开关（桌面右上角第 3、4 行）
+ * 图层切换（桌面右上角第 3、4 行）
  *
- * 拆成**两行独立开关**，而不是挤在同一行（规范 §5.4）：
- *
- * - **道路标注**：OpenFreeMap 矢量路名（transportation_name），
- *   默认开启，位于底图之上。文字在屏幕空间渲染，倾斜 / 旋转视角下
- *   不会像栅格注记那样方向固定。它跟地形没有任何关系，单独占一行。
- * - **3D 地形**：栅格 DEM（Terrarium）驱动 MapLibre 的 terrain，
+ * - **道路标注**（互斥行，二选一）：OpenFreeMap 矢量路名（默认）/
+ *   天地图栅格注记（cia / cva）。与投影、底图两行同样是「展开后点选」，
+ *   收起时只显示当前来源的图标。天地图注记依赖天地图 key，
+ *   未配置 key 时该选项置灰。它跟地形没有任何关系，单独占一行。
+ * - **3D 地形**（单开关行）：栅格 DEM（Terrarium）驱动 MapLibre 的 terrain，
  *   用于替代天地图「三维地形服务」——后者只提供 Cesium 插件接口。
  * - **地形夸张**：1 ~ 10 倍的垂直拉伸，滑块挂在 3D 地形这一行的展开区里，
  *   **紧贴开关左侧** —— 它是 3D 地形的附属参数，
  *   挂在行的最左边会让人以为它是另一组控件。
  *   只在 3D 地形开启时可用（没地形就没有可拉伸的对象）。
  *
- * 两行都是**单开关行**：触发按钮点一下直接开 / 关，不展开出第二个入口。
- *
  * 本组件只管 UI：地形的落地统一由 `TerrainController` 负责，
- * 这样桌面这行控件与移动端「视图」抽屉里的开关走同一条路径，
- * 不会出现「哪一端渲染了才生效」。
- *
- * 注记图层的可见性由 BasemapLayers 统一处理（它才知道当前底图是哪种，
- * 注记要跟着底图切换 cia / cva），本组件只负责按钮与状态。
+ * 道路标注的可见性由 `BasemapLayers` → `applyBasemap()` 统一处理，
+ * 桌面这行与移动端「视图」抽屉走同一份状态，不会出现哪一端改了没生效。
  */
 
 import { useCallback, useMemo, useState } from "react";
-import { IconMountainFilled, IconRoadSign } from "@/lib/icons";
+import {
+  IconMap2,
+  IconMountainFilled,
+  IconRoadSign,
+  type IconComponent,
+} from "@/lib/icons";
 import { useMap } from "./map-context";
-import { CollapsibleRow } from "./collapsible-row";
+import { CollapsibleRow, type ToolbarOption } from "./collapsible-row";
 import { TerrainExaggerationSlider } from "./terrain-exaggeration-slider";
 import { clampExaggeration } from "@/lib/map/terrain";
+import type { RoadLabelKind } from "@/lib/map/basemaps";
+import { useBasemapAvailability } from "@/lib/hooks/use-basemap-availability";
+
+/** 两种道路标注来源的短名（移动端 chip 与提示文案用） */
+export const ROAD_LABEL_NAMES: Record<RoadLabelKind, string> = {
+  openfreemap: "OpenFreeMap",
+  tianditu: "天地图",
+};
+
+/** 两种道路标注来源的完整提示文案 */
+export const ROAD_LABEL_LABELS: Record<RoadLabelKind, string> = {
+  openfreemap: "OpenFreeMap 矢量路名（倾斜视角文字朝向屏幕）",
+  tianditu: "天地图栅格注记（cia / cva，文字方向固定）",
+};
+
+/** 各道路标注来源的图标 */
+export const ROAD_LABEL_ICONS: Record<RoadLabelKind, IconComponent> = {
+  openfreemap: IconRoadSign,
+  tianditu: IconMap2,
+};
 
 interface LayerSwitchProps {
-  /** 是否开启道路标注（注记图层） */
-  annotation: boolean;
-  /** 切换道路标注 */
-  onAnnotationChange: (value: boolean) => void;
+  /** 当前道路标注来源 */
+  roadLabels: RoadLabelKind;
+  /** 切换道路标注来源 */
+  onRoadLabelsChange: (value: RoadLabelKind) => void;
   /** 是否开启 3D 地形 */
   terrain: boolean;
   /** 切换 3D 地形 */
@@ -50,8 +69,8 @@ interface LayerSwitchProps {
 }
 
 export function LayerSwitch({
-  annotation,
-  onAnnotationChange,
+  roadLabels,
+  onRoadLabelsChange,
   terrain,
   onTerrainChange,
   exaggeration,
@@ -59,6 +78,7 @@ export function LayerSwitch({
   onExaggerationApply,
 }: LayerSwitchProps) {
   const { ready } = useMap();
+  const available = useBasemapAvailability();
   /** 拖动滑块期间冻结「移开即收起」，松手后恢复 */
   const [pinned, setPinned] = useState(false);
 
@@ -72,6 +92,27 @@ export function LayerSwitch({
 
   const handleDragStart = useCallback(() => setPinned(true), []);
   const handleDragEnd = useCallback(() => setPinned(false), []);
+
+  /** 道路标注来源选项（OpenFreeMap / 天地图） */
+  const roadLabelOptions = useMemo<ToolbarOption[]>(
+    () =>
+      (Object.keys(ROAD_LABEL_ICONS) as RoadLabelKind[]).map((kind) => {
+        const Icon = ROAD_LABEL_ICONS[kind];
+        // 天地图栅格注记与天地图底图同生共死：没配 key 时图层压根没建
+        const missing = kind === "tianditu" && !available.imagery;
+        return {
+          key: kind,
+          icon: <Icon size={16} />,
+          label: missing
+            ? ROAD_LABEL_LABELS[kind] + "（未配置天地图）"
+            : ROAD_LABEL_LABELS[kind],
+          active: roadLabels === kind,
+          disabled: !ready || missing,
+          onSelect: () => onRoadLabelsChange(kind),
+        };
+      }),
+    [roadLabels, onRoadLabelsChange, available, ready]
+  );
 
   /**
    * 展开区左侧的滑块
@@ -93,17 +134,18 @@ export function LayerSwitch({
     [exaggeration, handleExaggeration, onExaggerationApply, handleDragStart, handleDragEnd, ready, terrain]
   );
 
+  const CurrentRoadLabelIcon = ROAD_LABEL_ICONS[roadLabels];
+
   return (
     <>
-      {/* 第 3 行：道路标注（独立开关，与地形无关） */}
+      {/* 第 3 行：道路标注（互斥行：OpenFreeMap / 天地图） */}
       <CollapsibleRow
         label="道路标注"
-        triggerIcon={<IconRoadSign size={16} />}
-        triggerLabel="道路标注（OpenFreeMap 矢量路名，倾斜视角文字朝向屏幕）"
-        triggerActive={annotation}
+        triggerIcon={<CurrentRoadLabelIcon size={16} />}
+        triggerLabel={`当前道路标注：${ROAD_LABEL_NAMES[roadLabels]}`}
+        triggerActive
         triggerDisabled={!ready}
-        toggleOnTrigger
-        onToggle={() => onAnnotationChange(!annotation)}
+        options={roadLabelOptions}
       />
 
       {/* 第 4 行：3D 地形 + 地形夸张滑块（开关与滑块紧挨着） */}

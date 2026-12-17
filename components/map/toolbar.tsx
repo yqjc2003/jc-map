@@ -7,7 +7,7 @@
  *
  * 1. **投影模式**（互斥）：2D 墨卡托（默认）/ 倾斜 2.5D / 3D 球体
  * 2. **底图**（互斥）：卫星影像（默认）/ 矢量地图 / 地形晕染 / Esri 影像
- * 3. **道路标注**（单开关，默认开）：触发按钮即开关，点一下直接开 / 关
+ * 3. **道路标注**（互斥行，二选一）：OpenFreeMap 矢量路名（默认）/ 天地图栅格注记
  * 4. **3D 地形**（单开关，默认开）：触发按钮即开关；展开时**紧贴开关左侧**
  *    露出地形夸张滑块 —— 滑块是 3D 地形的附属参数，不是独立控件
  *
@@ -29,6 +29,7 @@ import { ProjectionSwitch } from "./projection-switch";
 import { BasemapSwitch, type BasemapKind } from "./basemap-switch";
 import { LayerSwitch } from "./layer-switch";
 import type { ProjectionMode } from "@/lib/map/map-config";
+import type { RoadLabelKind } from "@/lib/map/basemaps";
 
 export interface MapViewControls {
   /* 投影 */
@@ -37,9 +38,10 @@ export interface MapViewControls {
   /* 底图 */
   basemap: BasemapKind;
   onBasemapChange: (kind: BasemapKind) => void;
-  /* 图层 */
-  annotation: boolean;
-  onAnnotationChange: (value: boolean) => void;
+  /* 道路标注来源（OpenFreeMap 矢量路名 / 天地图栅格注记，与底图一样是互斥选项） */
+  roadLabels: RoadLabelKind;
+  onRoadLabelsChange: (value: RoadLabelKind) => void;
+  /* 地形 */
   terrain: boolean;
   onTerrainChange: (value: boolean) => void;
   /* 地形夸张倍率（1 ~ 10，UI 跟手值） */
@@ -55,8 +57,8 @@ export function Toolbar({
   onModeChange,
   basemap,
   onBasemapChange,
-  annotation,
-  onAnnotationChange,
+  roadLabels,
+  onRoadLabelsChange,
   terrain,
   onTerrainChange,
   exaggeration,
@@ -71,10 +73,10 @@ export function Toolbar({
       {/* 第 2 行：底图（互斥） */}
       <BasemapSwitch value={basemap} onChange={onBasemapChange} />
 
-      {/* 第 3、4 行：道路标注 / 3D 地形（两个独立开关，各占一行） */}
+      {/* 第 3、4 行：道路标注（互斥二选一）/ 3D 地形（单开关） */}
       <LayerSwitch
-        annotation={annotation}
-        onAnnotationChange={onAnnotationChange}
+        roadLabels={roadLabels}
+        onRoadLabelsChange={onRoadLabelsChange}
         terrain={terrain}
         onTerrainChange={onTerrainChange}
         exaggeration={exaggeration}

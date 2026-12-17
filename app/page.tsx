@@ -56,8 +56,10 @@ import { BasemapLayers } from "@/components/map/basemap-layers";
 import { ProjectionController } from "@/components/map/projection-switch";
 import {
   DEFAULT_BASEMAP,
+  DEFAULT_ROAD_LABELS,
   resolveBasemapKind,
   type BasemapKind,
+  type RoadLabelKind,
 } from "@/lib/map/basemaps";
 import {
   DEFAULT_PROJECTION_MODE,
@@ -89,10 +91,13 @@ export default function HomePage() {
   const [mode, setMode] = useState<ProjectionMode>(DEFAULT_PROJECTION_MODE);
   // 未配置天地图 key 时没有天地图底图，默认落在 Esri 影像上
   const [basemap, setBasemap] = useState<BasemapKind>(DEFAULT_BASEMAP);
-  const [annotation, setAnnotation] = useState(true);
+  // 道路标注来源：默认 OpenFreeMap 矢量路名，可切换为天地图栅格注记
+  const [roadLabels, setRoadLabels] = useState<RoadLabelKind>(DEFAULT_ROAD_LABELS);
   const [fallbackNotice, setFallbackNotice] = useState(false);
   const handleTileFailure = useCallback(() => {
     setBasemap("esri");
+    // 天地图连瓦片都拉不到时，栅格注记同样不可用 —— 道路标注回落到默认的 OpenFreeMap
+    setRoadLabels(prev => (prev === "tianditu" ? DEFAULT_ROAD_LABELS : prev));
     setFallbackNotice(true);
   }, []);
   const [terrain, setTerrain] = useState(true);
@@ -179,8 +184,8 @@ export default function HomePage() {
     onModeChange: setMode,
     basemap,
     onBasemapChange: kind => { setFallbackNotice(false); setBasemap(kind); },
-    annotation,
-    onAnnotationChange: value => { setFallbackNotice(false); setAnnotation(value); },
+    roadLabels,
+    onRoadLabelsChange: value => { setFallbackNotice(false); setRoadLabels(value); },
     terrain,
     onTerrainChange: setTerrain,
     exaggeration,
@@ -201,7 +206,7 @@ export default function HomePage() {
         )}
         {/* 地图控制器始终挂载，切换布局、关闭抽屉均不影响地图。 */}
         <ProjectionController mode={mode} />
-        <BasemapLayers basemap={basemap} annotation={annotation} />
+        <BasemapLayers basemap={basemap} roadLabels={roadLabels} />
         <TerrainController
           terrain={terrain}
           appliedExaggeration={appliedExaggeration}

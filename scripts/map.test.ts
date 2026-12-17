@@ -5,6 +5,7 @@ import { airGrid } from "@/lib/map/air-grid";
 import {
   LAYER_IDS,
   SOURCE_IDS,
+  applyBasemap,
   buildStyle,
   getBasemaps,
   tileFailureMonitor,
@@ -164,6 +165,45 @@ test("道路标注走 OpenFreeMap 矢量源，天地图栅格注记保留但默�
     // 未配置天地图 key 时这些图层根本不会创建
     if (legacy) assert.equal(legacy.layout.visibility, "none");
   }
+});
+
+test("道路标注可在 OpenFreeMap 与天地图之间互斥切换", () => {
+  const visibility = new Map<string, unknown>();
+  const paint = new Map<string, unknown>();
+  const layerIds = new Set<string>(Object.values(LAYER_IDS));
+  const fake = {
+    getLayer: (id: string) => (layerIds.has(id) ? {} : undefined),
+    setLayoutProperty: (id: string, name: string, value: unknown) =>
+      visibility.set(`${id}:${name}`, value),
+    setPaintProperty: (id: string, name: string, value: unknown) =>
+      paint.set(`${id}:${name}`, value),
+  } as unknown as Parameters<typeof applyBasemap>[0];
+
+  // 默认：矢量路名可见，两套天地图栅格注记隐藏
+  applyBasemap(fake, "imagery", "openfreemap");
+  assert.equal(visibility.get(`${LAYER_IDS.roadLabels}:visibility`), "visible");
+  assert.equal(visibility.get(`${LAYER_IDS.imageryAnnotation}:visibility`), "none");
+  assert.equal(visibility.get(`${LAYER_IDS.vectorAnnotation}:visibility`), "none");
+
+  // 切「天地图」：影像底图配 cia，矢量路名隐藏（两套字不会叠加）
+  applyBasemap(fake, "imagery", "tianditu");
+  assert.equal(visibility.get(`${LAYER_IDS.roadLabels}:visibility`), "none");
+  assert.equal(visibility.get(`${LAYER_IDS.imageryAnnotation}:visibility`), "visible");
+  assert.equal(visibility.get(`${LAYER_IDS.vectorAnnotation}:visibility`), "none");
+
+  // 矢量底图配 cva，不与 cia 混用
+  applyBasemap(fake, "vector", "tianditu");
+  assert.equal(visibility.get(`${LAYER_IDS.roadLabels}:visibility`), "none");
+  assert.equal(visibility.get(`${LAYER_IDS.imageryAnnotation}:visibility`), "none");
+  assert.equal(visibility.get(`${LAYER_IDS.vectorAnnotation}:visibility`), "visible");
+  assert.equal(visibility.get(`${LAYER_IDS.vector}:visibility`), "visible");
+  assert.equal(visibility.get(`${LAYER_IDS.imagery}:visibility`), "none");
+
+  // 切回 OpenFreeMap：栅格注记全部隐藏，深色底字配色生效
+  applyBasemap(fake, "vector", "openfreemap");
+  assert.equal(visibility.get(`${LAYER_IDS.roadLabels}:visibility`), "visible");
+  assert.equal(visibility.get(`${LAYER_IDS.vectorAnnotation}:visibility`), "none");
+  assert.equal(paint.get(`${LAYER_IDS.roadLabels}:text-color`), "#333333");
 });
 
 test("AQI 外圈平滑衰减，中心透明度不变，缺测不插值", () => {

@@ -10,7 +10,8 @@
  *
  * 道路标注另走 OpenFreeMap 的 MVT 矢量瓦片（transportation_name 图层），
  * 文字由 MapLibre symbol 图层在屏幕空间渲染，倾斜 / 旋转视角下不会像栅格
- * 注记那样把字压在地面上。天地图栅格注记代码保留，但默认关闭（见下）。
+ * 注记那样把字压在地面上。天地图栅格注记（cia / cva）也保留，
+ * 作为「道路标注」行的另一个选项，与 OpenFreeMap 互斥切换（默认 OpenFreeMap）。
  *
  * 未配置天地图 key 时没有天地图图层，底图组里只有免 key 的 Esri World Imagery。
  * 天地图连续加载失败时，页面会提示并切换到 Esri。
@@ -73,13 +74,15 @@ const OPENFREEMAP_ATTRIBUTION =
   'Data from <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a>';
 
 /**
- * 天地图栅格注记（cia/cva）是否随「道路标注」开关一起显示
+ * 道路标注来源（互斥，一次只显示一种）
  *
- * 默认 false：栅格注记的文字是烤进 PNG 的，倾斜视角下会趴在地面、方向固定，
- * 与新的矢量路名叠加还会在同一条路上出现两套字。
- * 想恢复旧行为把这里改成 true 即可，图层和可见性代码都原样保留。
+ * - openfreemap  OpenFreeMap 矢量路名（symbol 图层，倾斜 / 旋转时文字朝向屏幕）
+ * - tianditu     天地图栅格注记（cia / cva，PNG 瓦片，文字方向固定）
  */
-const LEGACY_TIANDITU_ANNOTATION = false;
+export type RoadLabelKind = "openfreemap" | "tianditu";
+
+/** 默认道路标注来源 */
+export const DEFAULT_ROAD_LABELS: RoadLabelKind = "openfreemap";
 
 /** 栅格 source 定义 */
 export interface RasterSourceSpec {
@@ -260,19 +263,19 @@ export function tileFailureMonitor() {
 }
 
 // 首屏瓦片可能在 map.load 之前报错，初始化和后续切换共用同一套可见性规则。
+// 道路标注来源二选一：openfreemap → 只显示矢量路名；tianditu → 只显示天地图栅格注记
+// （矢量底图用 cva，其余底图用 cia，避免两套字叠在一起）。
 export function applyBasemap(
   map: MapLibreMap,
   basemap: BasemapKind,
-  annotation: boolean,
-  /** 是否显示 OpenFreeMap 矢量道路标注（默认显示） */
-  roadLabels = true
+  roadLabels: RoadLabelKind = DEFAULT_ROAD_LABELS
 ) {
   for (const kind of ["imagery", "vector", "hillshade", "esri", "imageryAnnotation", "vectorAnnotation"] as const) {
     const layer = LAYER_IDS[kind];
     if (!map.getLayer(layer)) continue;
-    const legacy = LEGACY_TIANDITU_ANNOTATION && annotation;
-    const visible = kind === "vectorAnnotation" ? legacy && basemap === "vector"
-      : kind === "imageryAnnotation" ? legacy && basemap !== "vector"
+    const tiandituLabels = roadLabels === "tianditu";
+    const visible = kind === "vectorAnnotation" ? tiandituLabels && basemap === "vector"
+      : kind === "imageryAnnotation" ? tiandituLabels && basemap !== "vector"
       : kind === basemap;
     map.setLayoutProperty(layer, "visibility", visible ? "visible" : "none");
   }
@@ -285,7 +288,7 @@ export function applyBasemap(
     map.setLayoutProperty(
       LAYER_IDS.roadLabels,
       "visibility",
-      roadLabels ? "visible" : "none"
+      roadLabels === "openfreemap" ? "visible" : "none"
     );
     const light = basemap === "vector" || basemap === "hillshade";
     map.setPaintProperty(
@@ -381,10 +384,9 @@ export function buildStyle(
    * 放在最后才能保证「地名标注」永远压在
    * 卫星影像 / 矢量地图 / 地形晕染 / Esri 影像 之上，不会被晕染层盖住。
    *
-   * 两套注记（cia / cva）都保留在 style 里，但初始不可见：
-   * 道路标注现在由下面的 OpenFreeMap 矢量图层承担。
-   * 想恢复旧行为，除了把 LEGACY_TIANDITU_ANNOTATION 改为 true，
-   * 还要把这里的初始值按底图设为 visible，避免首屏闪一下。
+   * 两套天地图注记（cia / cva）都保留在 style 里，初始不可见 ——
+   * 默认道路标注是下面的 OpenFreeMap 矢量图层；用户切到「天地图」时
+   * 由 applyBasemap 按底图把对应的一套注记打开。
    */
   if (basemaps.imageryAnnotation) {
     pushRaster(

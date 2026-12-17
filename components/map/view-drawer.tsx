@@ -9,10 +9,10 @@
  *
  * - 投影：chip 组（2D / 倾斜 / 3D 球体）
  * - 底图：chip 组（卫星影像 / 矢量地图 / 地形晕染 / Esri 影像）
- * - 标注：道路标注开关
+ * - 标注：chip 组（OpenFreeMap / 天地图），与桌面「道路标注」互斥行同一份状态
  * - 地形：3D 地形开关 + **整宽**的地形夸张滑块紧跟其下（不再是 104px 横挤）
  *
- * 复用桌面那套状态与回调（app/page.tsx 的 mode / basemap / annotation / terrain /
+ * 复用桌面那套状态与回调（app/page.tsx 的 mode / basemap / roadLabels / terrain /
  * exaggeration），所以两端切换时状态完全一致，不存在「手机上改了桌面上没变」。
  *
  * 抽屉外壳复用 `PanelFrame` 的 sheet 骨架，头部摘要行说明它管什么。
@@ -24,8 +24,14 @@ import { PanelFrame } from "./panel-frame";
 import { TerrainExaggerationSlider } from "./terrain-exaggeration-slider";
 import { BASEMAP_ICONS, BASEMAP_LABELS, type BasemapKind } from "./basemap-switch";
 import { MODE_ICONS } from "./projection-switch";
+import {
+  ROAD_LABEL_ICONS,
+  ROAD_LABEL_LABELS,
+  ROAD_LABEL_NAMES,
+} from "./layer-switch";
 import { PROJECTION_MODES, type ProjectionMode } from "@/lib/map/map-config";
 import { isBasemapAvailable, useBasemapAvailability } from "@/lib/hooks/use-basemap-availability";
+import type { RoadLabelKind } from "@/lib/map/basemaps";
 
 /** 投影档位在抽屉里的短名（工具栏用的是「2D / 倾斜 / 3D」，这里补足上下文） */
 const MODE_SHORT: Record<ProjectionMode, string> = {
@@ -56,8 +62,8 @@ export function ViewDrawer({
   onModeChange,
   basemap,
   onBasemapChange,
-  annotation,
-  onAnnotationChange,
+  roadLabels,
+  onRoadLabelsChange,
   terrain,
   onTerrainChange,
   exaggeration,
@@ -127,20 +133,29 @@ export function ViewDrawer({
           </div>
         </div>
 
-        {/* 标注 */}
+        {/* 标注：来源二选一（OpenFreeMap 矢量路名 / 天地图栅格注记） */}
         <div className="vrow">
           <div className="vlabel">标注</div>
-          <div className="switchrow">
-            <span>道路标注</span>
-            <button
-              type="button"
-              className="tgl"
-              aria-pressed={annotation}
-              aria-label="道路标注"
-              onClick={() => onAnnotationChange(!annotation)}
-              disabled={!ready}
-              title="道路标注（OpenFreeMap 矢量路名）"
-            />
+          <div className="chips" role="group" aria-label="道路标注">
+            {(Object.keys(ROAD_LABEL_ICONS) as RoadLabelKind[]).map((kind) => {
+              const Icon = ROAD_LABEL_ICONS[kind];
+              // 天地图栅格注记依赖天地图 key，没配 key 时该图层不存在
+              const missing = kind === "tianditu" && !basemapAvailable.imagery;
+              return (
+                <button
+                  key={kind}
+                  type="button"
+                  className="chip"
+                  aria-pressed={roadLabels === kind}
+                  onClick={() => onRoadLabelsChange(kind)}
+                  disabled={!ready || missing}
+                  title={missing ? "未配置天地图 key，无此标注" : ROAD_LABEL_LABELS[kind]}
+                >
+                  <Icon size={14} />
+                  {ROAD_LABEL_NAMES[kind]}
+                </button>
+              );
+            })}
           </div>
         </div>
 

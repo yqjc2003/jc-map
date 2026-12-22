@@ -37,6 +37,7 @@ import dynamic from "next/dynamic";
 import { IconX } from "@/lib/icons";
 import { Toolbar, type MapViewControls } from "@/components/map/toolbar";
 import { ServicePanel } from "@/components/map/service-panel";
+import { GisPanel } from "@/components/map/gis-panel";
 import { WeatherPanel } from "@/components/map/weather-panel";
 import { TyphoonPanel } from "@/components/map/typhoon-panel";
 import { NfzPanel } from "@/components/map/nfz-panel";
@@ -58,6 +59,7 @@ import {
   DEFAULT_BASEMAP,
   DEFAULT_ROAD_LABELS,
   resolveBasemapKind,
+  resolveRoadLabelKind,
   type BasemapKind,
   type RoadLabelKind,
 } from "@/lib/map/basemaps";
@@ -91,13 +93,16 @@ export default function HomePage() {
   const [mode, setMode] = useState<ProjectionMode>(DEFAULT_PROJECTION_MODE);
   // 未配置天地图 key 时没有天地图底图，默认落在 Esri 影像上
   const [basemap, setBasemap] = useState<BasemapKind>(DEFAULT_BASEMAP);
-  // 道路标注来源：默认 OpenFreeMap 矢量路名，可切换为天地图栅格注记
-  const [roadLabels, setRoadLabels] = useState<RoadLabelKind>(DEFAULT_ROAD_LABELS);
+  // 道路标注选项：默认天地图栅格注记；没有天地图 key 时自动回落到 OpenFreeMap
+  const [roadLabels, setRoadLabels] = useState<RoadLabelKind>(() =>
+    resolveRoadLabelKind(DEFAULT_ROAD_LABELS)
+  );
   const [fallbackNotice, setFallbackNotice] = useState(false);
   const handleTileFailure = useCallback(() => {
     setBasemap("esri");
-    // 天地图连瓦片都拉不到时，栅格注记同样不可用 —— 道路标注回落到默认的 OpenFreeMap
-    setRoadLabels(prev => (prev === "tianditu" ? DEFAULT_ROAD_LABELS : prev));
+    // 天地图连瓦片都拉不到时，栅格注记同样不可用 —— 道路标注回落到 OpenFreeMap；
+    // 用户主动选择的「关闭」保持不变
+    setRoadLabels(prev => (prev === "tianditu" ? "openfreemap" : prev));
     setFallbackNotice(true);
   }, []);
   const [terrain, setTerrain] = useState(true);
@@ -195,7 +200,11 @@ export default function HomePage() {
 
   return (
     <main className="page-main">
-      <MapView initialBasemap={basemap} onTileFailure={handleTileFailure}>
+      <MapView
+        initialBasemap={basemap}
+        roadLabels={roadLabels}
+        onTileFailure={handleTileFailure}
+      >
         {fallbackNotice && (
           <div className="map-notice" role="status">
             <span>天地图加载失败，已切换至 Esri 影像。</span>
@@ -216,6 +225,7 @@ export default function HomePage() {
         {!isMobile && <Toolbar {...controls} />}
 
         {/* 业务面板：骨架由 variant 决定（桌面卡片 / 移动抽屉） */}
+        <GisPanel open={activePanel === "gis"} variant={panelVariant} onClose={closePanel} />
         <ServicePanel
           open={activePanel === "services"}
           onClose={closePanel}

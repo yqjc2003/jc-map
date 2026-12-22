@@ -25,6 +25,7 @@
 
 import {
   IconActivity,
+  IconVector,
   IconAlertTriangle,
   IconApps,
   IconCloudSun,
@@ -39,7 +40,7 @@ import {
 } from "@/lib/icons";
 
 /** 已实现的业务面板 */
-export type PanelKind = "services" | "weather" | "typhoon" | "nfz" | "flights" | "alert" | "aqi" | "quakes" | "radar";
+export type PanelKind = "services" | "weather" | "typhoon" | "nfz" | "flights" | "alert" | "aqi" | "quakes" | "radar" | "gis";
 
 /** 天地图服务面板的两个页签（由 app/page.tsx 受控） */
 export type ServiceTab = "search" | "admin";
@@ -89,6 +90,13 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         icon: IconMapPin,
         status: "ready",
         target: { panel: "services", tab: "admin" },
+      },
+      {
+        key: "gis",
+        label: "文本导入",
+        icon: IconVector,
+        status: "ready",
+        target: { panel: "gis" },
       },
     ],
   },

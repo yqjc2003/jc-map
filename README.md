@@ -8,7 +8,7 @@
 
 - **三档视角** — 2D 墨卡托 / 倾斜 2.5D（pitch 55°）/ 3D 真地球球面
 - **四种底图互斥** — 卫星影像（默认）/ 矢量地图 / 地形晕染 / Esri 影像；后三者依赖天地图 key，Esri 影像免 key 始终可用
-- **道路标注** — 右上角「道路标注」行二选一：**OpenFreeMap**（默认，矢量路名 `transportation_name`）/ **天地图**（栅格注记 `cia` / `cva`）。矢量路名在屏幕空间渲染，**倾斜 / 旋转视角下不趴在地面、不会倒置**；天地图注记依赖天地图 key，未配置时该选项置灰
+- **道路标注** — 右上角「道路标注」行三选一：**天地图**（默认，栅格注记 `cia` / `cva`）/ **OpenFreeMap**（矢量路名 `transportation_name`）/ **关闭**（不显示任何道路标注）。矢量路名在屏幕空间渲染，**倾斜 / 旋转视角下不趴在地面、不会倒置**；天地图注记依赖天地图 key，未配置时该选项置灰并自动回落到 OpenFreeMap
 - **3D 地形** — Terrarium 栅格 DEM 驱动真实高程，默认开启；**地形夸张 1 ~ 10 倍**（默认 3 倍，步长 0.1），拖动即时生效
 - **底图降级** — 同一可见天地图源连续 3 次瓦片加载失败时提示并切到 Esri 影像；若当时道路标注选的是天地图注记，会同时回落到 OpenFreeMap
 - **昼夜模式** — 界面跟随浏览器本地时间（06:00 / 18:00）自动切换浅色 / 深色，无手动切换控件
@@ -125,7 +125,7 @@ npm run start      # 生产服务器
 
 ### 关于这张表的几点说明
 
-- **A 类**由 `lib/map/basemaps.ts` 的 `buildStyle()` / `applyBasemap()` 统一管理；底图四选一互斥，道路标注也是二选一互斥（`RoadLabelKind = "openfreemap" | "tianditu"`，默认 `openfreemap`），且永远在 style 数组最后（压在所有底图之上）。
+- **A 类**由 `lib/map/basemaps.ts` 的 `buildStyle()` / `applyBasemap()` 统一管理；底图四选一互斥，道路标注三选一互斥（`RoadLabelKind = "tianditu" | "openfreemap" | "off"`，默认 `tianditu`，无天地图 key 时回落 `openfreemap`），且永远在 style 数组最后（压在所有底图之上）。
 - **B 类**直接由浏览器带 key 请求天地图（`lib/map/tianditu/api.ts`）；未配 key 时这些功能不可用，但底图仍可退回 Esri、道路标注仍可用。
 - **C 类**统一走 `app/api/*/route.ts` 同源代理：绕过 CORS、剥 JSONP、限流裁剪、超时、进程内缓存。代理层用 `lib/server/feed.ts` 的 `cached()` 合并并发请求并限制缓存大小；**多实例部署时各实例各自缓存**，需自行统筹共享缓存与上游配额。
 - 实时面板**按需挂载**（激活才请求，关闭即释放图层与轮询）；限飞区与台风在收起面板后保留图层。
@@ -183,7 +183,7 @@ jc-map/
 
 ## 关键实现
 
-### 道路标注：OpenFreeMap 矢量路名（默认）/ 天地图栅格注记（可切换）
+### 道路标注：天地图栅格注记（默认）/ OpenFreeMap 矢量路名 / 关闭
 
 天地图 `cia` / `cva` 是 PNG 栅格注记，文字已经烤进像素，MapLibre 里无法让它"立起来"：倾斜时被透视压扁、旋转时跟着地面转。因此道路标注改用 **MVT 矢量瓦片 + MapLibre `symbol` 图层**，在屏幕空间逐帧渲染。
 
@@ -204,7 +204,7 @@ jc-map/
 | `minzoom` | 12 | 低层级不显示，避免密密麻麻 |
 
 - 配色随底图切换：影像底图白字深描边，矢量 / 地形底图深字白描边（`applyBasemap` 内统一处理）
-- **天地图栅格注记作为另一个选项保留**：右上角「道路标注」行与移动端「视图」抽屉的「标注」都是两个选项（OpenFreeMap / 天地图），默认 OpenFreeMap。`BasemapLayers` 把当前选择（`RoadLabelKind`）交给 `applyBasemap()`：选 OpenFreeMap 时只显示矢量路名图层，选天地图时只显示 `cia` / `cva`（矢量底图用 `cva`，其余用 `cia`，两套字不会叠在一起）
+- **三选一互斥**：右上角「道路标注」行与移动端「视图」抽屉的「标注」都是三个选项（天地图 / OpenFreeMap / 关闭），默认天地图。`BasemapLayers` 把当前选择（`RoadLabelKind`）交给 `applyBasemap()`：选天地图时只显示 `cia` / `cva`（矢量底图用 `cva`，其余用 `cia`）；选 OpenFreeMap 时只显示矢量路名图层；选「关闭」时两套全部隐藏，不显示任何道路标注。三套图层在整个过程中互斥，同一时间最多只有一套可见
 - 失败处理：OpenFreeMap 走境外 CDN，glyph / 瓦片加载失败只写 `console.warn`，不触发"地图加载失败"遮罩，也不计入天地图瓦片失败计数
 - 中文路名覆盖取决于 OSM 本地数据：缺 `name:zh` 会回退到 `name`，小城市 / 新开发区可能没有路名
 

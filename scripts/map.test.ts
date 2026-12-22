@@ -1,13 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { parseGisText } from "@/lib/map/gis-text";
 import { gridSize, gridStep } from "@/lib/api/air-quality";
 import { airGrid } from "@/lib/map/air-grid";
 import {
+  DEFAULT_ROAD_LABELS,
   LAYER_IDS,
   SOURCE_IDS,
   applyBasemap,
   buildStyle,
   getBasemaps,
+  resolveRoadLabelKind,
   tileFailureMonitor,
 } from "@/lib/map/basemaps";
 
@@ -134,8 +137,8 @@ test("只统计可见天地图同源连续失败，成功重置，忽略 Esri �
   assert.equal(record(id, false, visible), true);
 });
 
-test("道路标注走 OpenFreeMap 矢量源，天地图栅格注记保留但默认隐藏", () => {
-  const style = buildStyle(getBasemaps(), "#0a0e17", "imagery");
+test("道路标注走 OpenFreeMap 矢量源，天地图栅格注记图层保留在 style 里", () => {
+  const style = buildStyle(getBasemaps(), "#0a0e17", "imagery", "openfreemap");
   const source = (style.sources as Record<string, { type: string; url: string }>)[
     SOURCE_IDS.openFreeMap
   ];
@@ -157,7 +160,7 @@ test("道路标注走 OpenFreeMap 矢量源，天地图栅格注记保留但默�
   assert.equal(layer.layout["text-keep-upright"], true);
   assert.equal(layer.paint["text-halo-width"], 1.4);
 
-  // 栅格注记图层保留在 style 里，只是默认不可见（两套字会重叠）
+  // 选了 OpenFreeMap 时，栅格注记图层即便存在也不可见（两套字会重叠）
   for (const id of [LAYER_IDS.imageryAnnotation, LAYER_IDS.vectorAnnotation]) {
     const legacy = style.layers.find(l => l.id === id) as {
       layout: { visibility: string };
@@ -204,6 +207,57 @@ test("道路标注可在 OpenFreeMap 与天地图之间互斥切换", () => {
   assert.equal(visibility.get(`${LAYER_IDS.roadLabels}:visibility`), "visible");
   assert.equal(visibility.get(`${LAYER_IDS.vectorAnnotation}:visibility`), "none");
   assert.equal(paint.get(`${LAYER_IDS.roadLabels}:text-color`), "#333333");
+
+  // 关闭：所有道路标注图层都隐藏
+  applyBasemap(fake, "imagery", "off");
+  assert.equal(visibility.get(`${LAYER_IDS.roadLabels}:visibility`), "none");
+  assert.equal(visibility.get(`${LAYER_IDS.imageryAnnotation}:visibility`), "none");
+  assert.equal(visibility.get(`${LAYER_IDS.vectorAnnotation}:visibility`), "none");
+  // 底图本身不受标注开关影响
+  assert.equal(visibility.get(`${LAYER_IDS.imagery}:visibility`), "visible");
+});
+
+test("道路标注默认天地图，无 key 时回落 OpenFreeMap，关闭保持关闭", () => {
+  assert.equal(DEFAULT_ROAD_LABELS, "tianditu");
+  assert.equal(resolveRoadLabelKind(undefined, true), "tianditu");
+  assert.equal(resolveRoadLabelKind("tianditu", false), "openfreemap");
+  assert.equal(resolveRoadLabelKind("off", true), "off");
+  assert.equal(resolveRoadLabelKind("openfreemap", false), "openfreemap");
+});
+
+test("buildStyle 初始可见性与道路标注选项一致（天地图 / OpenFreeMap / 关闭）", () => {
+  const base = getBasemaps();
+  // 用一个占位栅格源模拟「配了天地图 key」时才会出现的注记图层
+  const withAnnotations = {
+    ...base,
+    imageryAnnotation: base.esri,
+    vectorAnnotation: base.esri,
+  };
+  const visibilityOf = (style: ReturnType<typeof buildStyle>, id: string) => {
+    const layer = style.layers.find(l => l.id === id) as
+      | { layout?: { visibility?: string } }
+      | undefined;
+    return layer?.layout?.visibility;
+  };
+
+  const tianditu = buildStyle(withAnnotations, "#0a0e17", "imagery", "tianditu");
+  assert.equal(visibilityOf(tianditu, LAYER_IDS.imageryAnnotation), "visible");
+  assert.equal(visibilityOf(tianditu, LAYER_IDS.vectorAnnotation), "none");
+  assert.equal(visibilityOf(tianditu, LAYER_IDS.roadLabels), "none");
+
+  const tiandituVector = buildStyle(withAnnotations, "#0a0e17", "vector", "tianditu");
+  assert.equal(visibilityOf(tiandituVector, LAYER_IDS.vectorAnnotation), "visible");
+  assert.equal(visibilityOf(tiandituVector, LAYER_IDS.imageryAnnotation), "none");
+
+  const ofm = buildStyle(withAnnotations, "#0a0e17", "imagery", "openfreemap");
+  assert.equal(visibilityOf(ofm, LAYER_IDS.roadLabels), "visible");
+  assert.equal(visibilityOf(ofm, LAYER_IDS.imageryAnnotation), "none");
+  assert.equal(visibilityOf(ofm, LAYER_IDS.vectorAnnotation), "none");
+
+  const off = buildStyle(withAnnotations, "#0a0e17", "imagery", "off");
+  assert.equal(visibilityOf(off, LAYER_IDS.roadLabels), "none");
+  assert.equal(visibilityOf(off, LAYER_IDS.imageryAnnotation), "none");
+  assert.equal(visibilityOf(off, LAYER_IDS.vectorAnnotation), "none");
 });
 
 test("AQI 外圈平滑衰减，中心透明度不变，缺测不插值", () => {
@@ -217,4 +271,30 @@ test("AQI 外圈平滑衰减，中心透明度不变，缺测不插值", () => {
   assert.ok(opacity[0] < opacity[1] && opacity[1] < opacity[2]);
   assert.equal(opacity[0], opacity.at(-1));
   assert.ok(airGrid(samples.slice(1)).features.length < features.length);
+});
+
+test("文本导入汇总 GeoJSON 要素范围，保留属性", () => {
+  const result = parseGisText(JSON.stringify({ type: "FeatureCollection", features: [
+    { type: "Feature", properties: { name: "A" }, geometry: { type: "Point", coordinates: [110, 35] } },
+    { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: [[111, 30], [108, 32]] } },
+  ] }));
+  assert.deepEqual(result.bounds, [[108, 30], [111, 35]]);
+  assert.equal(result.data.features[0].properties?.name, "A");
+});
+
+test("文本导入支持集合、三维 WKT 和两种字节序的 WKB", () => {
+  const wkt = "SRID=4326;GEOMETRYCOLLECTION (POINT Z(1 2 3), MULTIPOINT ((3 4),(5 6)), POLYGON ((0 0,1 0,1 1,0 0)))";
+  assert.deepEqual(parseGisText(wkt).bounds, [[0, 0], [5, 6]]);
+  for (const hex of ["0101000000000000000000F03F0000000000000040", "0x00000000013FF00000000000004000000000000000"]) {
+    assert.deepEqual(parseGisText(hex).bounds, [[1, 2], [1, 2]]);
+  }
+});
+
+test("文本导入拒绝非法格式、坐标、未闭合环与残缺或多余的字节", () => {
+  for (const invalid of ["", "{}", '{"type":"Point","coordinates":["1",2]}',
+    '{"type":"FeatureCollection","features":[]}', "POINT (1 2)abc", "POINT (1 xyz 2)",
+    "POINT (181 0)", "POINT (1 2 3)", "LINESTRING (1 2)", "POLYGON ((0 0,1 0,1 1,0 1))",
+    "01010000", "0101000000000000000000F03F000000000000004000"]) {
+    assert.throws(() => parseGisText(invalid), invalid);
+  }
 });

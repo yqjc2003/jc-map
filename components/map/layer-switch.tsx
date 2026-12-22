@@ -3,10 +3,10 @@
 /**
  * 图层切换（桌面右上角第 3、4 行）
  *
- * - **道路标注**（互斥行，二选一）：OpenFreeMap 矢量路名（默认）/
- *   天地图栅格注记（cia / cva）。与投影、底图两行同样是「展开后点选」，
- *   收起时只显示当前来源的图标。天地图注记依赖天地图 key，
- *   未配置 key 时该选项置灰。它跟地形没有任何关系，单独占一行。
+ * - **道路标注**（互斥行，三选一）：天地图栅格注记（cia / cva，默认）/
+ *   OpenFreeMap 矢量路名（倾斜视角文字朝向屏幕）/ 关闭（不显示任何道路标注）。
+ *   与投影、底图两行同样是「展开后点选」，收起时只显示当前选项的图标。
+ *   天地图注记依赖天地图 key，未配置 key 时该选项置灰。它跟地形没有任何关系，单独占一行。
  * - **3D 地形**（单开关行）：栅格 DEM（Terrarium）驱动 MapLibre 的 terrain，
  *   用于替代天地图「三维地形服务」——后者只提供 Cesium 插件接口。
  * - **地形夸张**：1 ~ 10 倍的垂直拉伸，滑块挂在 3D 地形这一行的展开区里，
@@ -23,6 +23,7 @@ import { useCallback, useMemo, useState } from "react";
 import {
   IconMap2,
   IconMountainFilled,
+  IconRoadOff,
   IconRoadSign,
   type IconComponent,
 } from "@/lib/icons";
@@ -33,28 +34,31 @@ import { clampExaggeration } from "@/lib/map/terrain";
 import type { RoadLabelKind } from "@/lib/map/basemaps";
 import { useBasemapAvailability } from "@/lib/hooks/use-basemap-availability";
 
-/** 两种道路标注来源的短名（移动端 chip 与提示文案用） */
+/** 三种道路标注选项的短名（移动端 chip 与提示文案用） */
 export const ROAD_LABEL_NAMES: Record<RoadLabelKind, string> = {
-  openfreemap: "OpenFreeMap",
   tianditu: "天地图",
+  openfreemap: "OpenFreeMap",
+  off: "关闭",
 };
 
-/** 两种道路标注来源的完整提示文案 */
+/** 三种道路标注选项的完整提示文案 */
 export const ROAD_LABEL_LABELS: Record<RoadLabelKind, string> = {
-  openfreemap: "OpenFreeMap 矢量路名（倾斜视角文字朝向屏幕）",
   tianditu: "天地图栅格注记（cia / cva，文字方向固定）",
+  openfreemap: "OpenFreeMap 矢量路名（倾斜视角文字朝向屏幕）",
+  off: "关闭道路标注（不显示任何路名）",
 };
 
-/** 各道路标注来源的图标 */
+/** 各道路标注选项的图标（对象键顺序即界面选项顺序） */
 export const ROAD_LABEL_ICONS: Record<RoadLabelKind, IconComponent> = {
-  openfreemap: IconRoadSign,
   tianditu: IconMap2,
+  openfreemap: IconRoadSign,
+  off: IconRoadOff,
 };
 
 interface LayerSwitchProps {
-  /** 当前道路标注来源 */
+  /** 当前道路标注选项（天地图 / OpenFreeMap / off） */
   roadLabels: RoadLabelKind;
-  /** 切换道路标注来源 */
+  /** 切换道路标注选项 */
   onRoadLabelsChange: (value: RoadLabelKind) => void;
   /** 是否开启 3D 地形 */
   terrain: boolean;
@@ -93,7 +97,7 @@ export function LayerSwitch({
   const handleDragStart = useCallback(() => setPinned(true), []);
   const handleDragEnd = useCallback(() => setPinned(false), []);
 
-  /** 道路标注来源选项（OpenFreeMap / 天地图） */
+  /** 道路标注选项（天地图 / OpenFreeMap / 关闭） */
   const roadLabelOptions = useMemo<ToolbarOption[]>(
     () =>
       (Object.keys(ROAD_LABEL_ICONS) as RoadLabelKind[]).map((kind) => {
@@ -138,7 +142,7 @@ export function LayerSwitch({
 
   return (
     <>
-      {/* 第 3 行：道路标注（互斥行：OpenFreeMap / 天地图） */}
+      {/* 第 3 行：道路标注（互斥行：天地图 / OpenFreeMap / 关闭） */}
       <CollapsibleRow
         label="道路标注"
         triggerIcon={<CurrentRoadLabelIcon size={16} />}

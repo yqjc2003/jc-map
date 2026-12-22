@@ -9,7 +9,7 @@
  *
  * - 投影：chip 组（2D / 倾斜 / 3D 球体）
  * - 底图：chip 组（卫星影像 / 矢量地图 / 地形晕染 / Esri 影像）
- * - 标注：chip 组（OpenFreeMap / 天地图），与桌面「道路标注」互斥行同一份状态
+ * - 标注：chip 组（天地图 / OpenFreeMap / 关闭），与桌面「道路标注」互斥行同一份状态
  * - 地形：3D 地形开关 + **整宽**的地形夸张滑块紧跟其下（不再是 104px 横挤）
  *
  * 复用桌面那套状态与回调（app/page.tsx 的 mode / basemap / roadLabels / terrain /
@@ -133,7 +133,7 @@ export function ViewDrawer({
           </div>
         </div>
 
-        {/* 标注：来源二选一（OpenFreeMap 矢量路名 / 天地图栅格注记） */}
+        {/* 标注：三选一（天地图栅格注记 / OpenFreeMap 矢量路名 / 关闭） */}
         <div className="vrow">
           <div className="vlabel">标注</div>
           <div className="chips" role="group" aria-label="道路标注">

@@ -7,7 +7,7 @@
  *
  * 1. **投影模式**（互斥）：2D 墨卡托（默认）/ 倾斜 2.5D / 3D 球体
  * 2. **底图**（互斥）：卫星影像（默认）/ 矢量地图 / 地形晕染 / Esri 影像
- * 3. **道路标注**（互斥行，二选一）：OpenFreeMap 矢量路名（默认）/ 天地图栅格注记
+ * 3. **道路标注**（互斥行，三选一）：天地图栅格注记（默认）/ OpenFreeMap 矢量路名 / 关闭
  * 4. **3D 地形**（单开关，默认开）：触发按钮即开关；展开时**紧贴开关左侧**
  *    露出地形夸张滑块 —— 滑块是 3D 地形的附属参数，不是独立控件
  *
@@ -73,7 +73,7 @@ export function Toolbar({
       {/* 第 2 行：底图（互斥） */}
       <BasemapSwitch value={basemap} onChange={onBasemapChange} />
 
-      {/* 第 3、4 行：道路标注（互斥二选一）/ 3D 地形（单开关） */}
+      {/* 第 3、4 行：道路标注（互斥三选一）/ 3D 地形（单开关） */}
       <LayerSwitch
         roadLabels={roadLabels}
         onRoadLabelsChange={onRoadLabelsChange}

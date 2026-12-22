@@ -21,13 +21,15 @@ import { MapContext, type MapContextValue } from "./map-context";
 import {
   buildStyle,
   BASEMAP_BACKGROUND,
+  DEFAULT_ROAD_LABELS,
   getBasemaps,
   applyBasemap,
+  resolveRoadLabelKind,
   tileFailureMonitor,
 } from "@/lib/map/basemaps";
 import { DEFAULT_VIEW, MAX_PITCH } from "@/lib/map/map-config";
 import { reverseGeocode } from "@/lib/map/tianditu/api";
-import type { BasemapKind } from "@/lib/map/basemaps";
+import type { BasemapKind, RoadLabelKind } from "@/lib/map/basemaps";
 
 /** worker 静态资源地址（由 scripts/copy-maplibre-assets.js 拷贝到 public/） */
 const WORKER_URL = "/maplibre/maplibre-gl-worker.js";
@@ -47,11 +49,14 @@ function escapeHtml(text: string): string {
 export default function MapView({
   children,
   initialBasemap = "imagery",
+  roadLabels = resolveRoadLabelKind(DEFAULT_ROAD_LABELS),
   onTileFailure,
 }: {
   children?: ReactNode;
   /** 初始底图（URL 参数可能在挂载后才生效，用 ref 跟进最新值） */
   initialBasemap?: BasemapKind;
+  /** 当前道路标注选项（天地图 / OpenFreeMap / off），用于首屏 style 与降级时保持同步 */
+  roadLabels?: RoadLabelKind;
   onTileFailure: () => void;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -59,6 +64,7 @@ export default function MapView({
   const probeRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<Map | null>(null);
   const initialBasemapRef = useRef(initialBasemap);
+  const roadLabelsRef = useRef(roadLabels);
   const popupRef = useRef<Popup | null>(null);
   /** 业务图层（点击时不再走逆地理编码） */
   const interactiveLayersRef = useRef<Set<string>>(new Set());
@@ -89,6 +95,10 @@ export default function MapView({
   useEffect(() => {
     initialBasemapRef.current = initialBasemap;
   }, [initialBasemap]);
+
+  useEffect(() => {
+    roadLabelsRef.current = roadLabels;
+  }, [roadLabels]);
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -128,7 +138,8 @@ export default function MapView({
           style: buildStyle(
             basemaps,
             BASEMAP_BACKGROUND[initialBasemap],
-            initialBasemap
+            initialBasemap,
+            roadLabelsRef.current
           ),
           center: DEFAULT_VIEW.center,
           zoom: DEFAULT_VIEW.zoom,
@@ -178,9 +189,12 @@ export default function MapView({
           const { sourceId, tile } = e as { sourceId?: string; tile?: unknown };
           if (tile || sourceId) {
             if (tile && sourceId && recordTile(sourceId, false, visible)) {
-              // 立刻把底图切到 Esri；道路标注回落到默认的 OpenFreeMap
-              // （父组件的 onTileFailure 会同步把 state 里的天地图注记改成默认值）
-              applyBasemap(map, "esri", "openfreemap");
+              /*
+               * 立刻把底图切到 Esri。道路标注与父组件的 onTileFailure 保持同一套规则：
+               * 当前是天地图注记 → 回落到 OpenFreeMap；用户选的「关闭」保持关闭。
+               */
+              const current = roadLabelsRef.current;
+              applyBasemap(map, "esri", current === "tianditu" ? "openfreemap" : current);
               onTileFailure();
             }
             return;

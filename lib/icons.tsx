@@ -36,6 +36,7 @@ import type { IconProps, TablerIcon } from "@tabler/icons-react";
 /* ===== Tabler（单图标子路径导入，保证 tree-shaking） ===== */
 
 import IconActivity from "@tabler/icons-react/icons/IconActivity";
+import IconVector from "@tabler/icons-react/icons/IconVector";
 import IconAlertTriangle from "@tabler/icons-react/icons/IconAlertTriangle";
 import IconApps from "@tabler/icons-react/icons/IconApps";
 import IconArrowsVertical from "@tabler/icons-react/icons/IconArrowsVertical";
@@ -66,6 +67,7 @@ import IconPlayerPause from "@tabler/icons-react/icons/IconPlayerPause";
 import IconPlayerSkipBack from "@tabler/icons-react/icons/IconPlayerSkipBack";
 import IconPlayerSkipForward from "@tabler/icons-react/icons/IconPlayerSkipForward";
 import IconRefresh from "@tabler/icons-react/icons/IconRefresh";
+import IconRoadOff from "@tabler/icons-react/icons/IconRoadOff";
 import IconRoadSign from "@tabler/icons-react/icons/IconRoadSign";
 import IconSatellite from "@tabler/icons-react/icons/IconSatellite";
 import IconSearch from "@tabler/icons-react/icons/IconSearch";
@@ -81,6 +83,7 @@ import IconX from "@tabler/icons-react/icons/IconX";
 
 export {
   IconActivity,
+  IconVector,
   IconAlertTriangle,
   IconApps,
   IconArrowsVertical,
@@ -111,6 +114,7 @@ export {
   IconPlayerSkipBack,
   IconPlayerSkipForward,
   IconRefresh,
+  IconRoadOff,
   IconRoadSign,
   IconSatellite,
   IconSearch,

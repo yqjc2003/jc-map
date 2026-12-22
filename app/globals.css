@@ -676,6 +676,18 @@ html[data-ios-browser="true"] .map-container::after {
   transition: border-color var(--t-fast), background var(--t-fast);
 }
 
+.field.gis-text {
+  height: clamp(120px, 22dvh, 220px);
+  padding: 9px 10px;
+  font-family: var(--mono);
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.gis-text[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
 .field::placeholder {
   color: var(--ink-3);
 }

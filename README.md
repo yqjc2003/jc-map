@@ -334,3 +334,9 @@ MapLibre v6 是 ESM-only，打包器会重写 `import.meta.url` 导致 worker �
 - 其他各源见「数据源一览」中的链接，界面左下角 ⓘ 会随当前底图展示对应署名
 
 界面设计规范见 [`doc/ui-design-spec.md`](doc/ui-design-spec.md)，可交互原型见 [`doc/ui-prototype.html`](doc/ui-prototype.html)，天地图接口细节见 [`doc/天地图-api.md`](doc/天地图-api.md)。
+
+## 许可证
+
+本项目自本次许可变更起，对版权所有者有权授权的原创内容采用 [MIT + NO CLAUDE License（MITNC-1.0）](LICENSE)（SPDX: `LicenseRef-MITNC-1.0`）。这是源代码可用（source-available）许可证，而非 OSI 认可的开源许可证。第三方代码、依赖、数据及其版权声明仍遵循各自许可，不受本次变更影响。
+
+此前按 Apache-2.0 发布的版本保留其原有许可与已经授予的权利。 [历史许可文本](https://github.com/yqjc2003/jc-map/blob/2124f599d72864ca9a9a086f03f2e190ed509a29/LICENSE)。

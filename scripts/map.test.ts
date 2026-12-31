@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parseGisText } from "@/lib/map/gis-text";
+import { gisBounds, parseCoordinateTable, parseGisBatch, parseGisText } from "@/lib/map/gis-text";
+import { gisLayerData } from "@/lib/map/gis-layers";
 import { gridSize, gridStep } from "@/lib/api/air-quality";
 import { airGrid } from "@/lib/map/air-grid";
 import {
@@ -297,4 +298,61 @@ test("文本导入拒绝非法格式、坐标、未闭合环与残缺或多余�
     "01010000", "0101000000000000000000F03F000000000000004000"]) {
     assert.throws(() => parseGisText(invalid), invalid);
   }
+});
+
+test("经纬度支持常见分隔符，零经度不会被误判为 WKB", () => {
+  for (const sep of [" ", "   ", "\t", ",", "，", "/", "\\", " , "]) {
+    assert.deepEqual(parseGisText("120.375152" + sep + "27.381007").bounds[0], [120.375152, 27.381007]);
+  }
+  assert.deepEqual(parseGisText("0 -27").bounds[0], [0, -27]);
+  for (const invalid of ["120,,27", "120 27 13 2", "120,91", "180.1/0", "120,27,abc"]) {
+    assert.throws(() => parseGisBatch(invalid));
+  }
+});
+
+test("CSV 和 TSV 按行生成独立点，支持表头、交换列顺序、引号及空行", () => {
+  const csv = parseCoordinateTable('名称,纬度,经度\r\n"A,B","27","120"\r\n\r\nC,28,121\r\n');
+  assert.equal(csv?.length, 2);
+  assert.deepEqual(gisBounds(csv!), [[120, 27], [121, 28]]);
+  for (const header of ["", "longitude\tlatitude\n", "lng\tlat\n"]) {
+    const rows = parseGisBatch(header + "120\t27\n121\t28");
+    assert.deepEqual(rows.map(row => row.bounds[0]), [[120, 27], [121, 28]]);
+  }
+  assert.throws(() => parseGisBatch("经度,纬度\n120,27\n121,abc"));
+  assert.throws(() => parseGisBatch("120,27\n121,91"));
+  assert.equal(parseGisBatch('{\n"type":"Point",\n"coordinates":[120,27]\n}').length, 1);
+  assert.equal(parseGisBatch("POINT(1 2)\nPOINT(3 4)").length, 2);
+});
+
+test("坐标对与 CSV、TSV 保留可选高度，包含零值和负值", () => {
+  for (const sep of [" ", "\t", ",", "，", "/", "\\"]) {
+    const point = parseGisText(["120.375152", "27.381007", "-5.2"].join(sep));
+    assert.equal(point.height, -5.2);
+    assert.deepEqual(point.data.features[0].geometry, { type: "Point", coordinates: [120.375152, 27.381007, -5.2] });
+  }
+  const csv = parseGisBatch("高度,纬度,经度\n0,27,120\n-1.5,28,121");
+  assert.deepEqual(csv.map(r => r.height), [0, -1.5]);
+  const tsv = parseGisBatch("lng\tlat\taltitude\n120\t27\t12.3\n121\t28\t");
+  assert.deepEqual(tsv.map(r => r.height), [12.3, undefined]);
+  const mixed = parseGisBatch("120,27,35\n121,28\n122,29,0");
+  assert.deepEqual(mixed.map(r => r.height), [35, undefined, 0]);
+  assert.deepEqual(gisBounds(mixed), [[120, 27], [122, 29]]);
+});
+
+test("仅在球体模式悬空正高度点，贴地点、线和量测值不受影响", () => {
+  const inputs = [
+    "120 27 100", "121 28", "122 29 0", "123 30 -1",
+    "GEOMETRYCOLLECTION (POINT M(1 2 300), POINT ZM(2 3 50 12), LINESTRING Z(1 2 60, 2 3 80))",
+    '{"type":"MultiPoint","coordinates":[[3,4,60],[4,5]]}',
+    "0101000080000000000000F03F00000000000000400000000000000840",
+  ];
+  const entries = inputs.map((text, id) => ({ ...parseGisText(text), text, id, color: "red" }));
+  const { raised, ground } = gisLayerData(entries, true);
+  assert.deepEqual(raised.map(p => p.height), [100, 50, 60, 3]);
+  assert.deepEqual(entries.map(e => e.maxPointHeight), [100, 0, 0, 0, 50, 60, 3]);
+  assert.equal(ground.features.length, 6);
+  assert.equal(ground.features.filter(f => f.geometry.type === "LineString").length, 1);
+  const flat = gisLayerData(entries, false);
+  assert.equal(flat.raised.length, 0);
+  assert.equal(flat.ground.features.length, inputs.length);
 });

@@ -24,14 +24,14 @@ function readWkt(text: string) {
     check(take(/\s*\)/y));
     return items;
   }
-  function geometry(inherited = 2): unknown {
+  function geometry(inherited = ""): unknown {
     const name = take(/\s*[a-z]+/iy);
     const id = types.findIndex(t => t.toUpperCase() === name);
     check(id >= 0);
-    const dim = take(/\s*(?:ZM|Z|M)/iy);
-    const size = dim ? dim.length + 2 : inherited;
+    const dim = take(/\s*(?:ZM|Z|M)/iy) || inherited;
+    const size = dim.length + 2;
     const type = types[id];
-    if (type === "GeometryCollection") return { type, geometries: group(() => geometry(size)) };
+    if (type === "GeometryCollection") return { type, geometries: group(() => geometry(dim)) };
     function point() {
       const values = [];
       for (let i = 0; i < size; i++) {
@@ -40,6 +40,8 @@ function readWkt(text: string) {
         check(n);
         values.push(Number(n));
       }
+      // M 是量测值，不是离地高度。
+      if (dim.includes("M")) values.pop();
       return values;
     }
     function coords(level: number): unknown {
@@ -101,7 +103,11 @@ function readWkb(text: string): Geometry {
       for (let i = 0; i < count; i++) items.push(read());
       return items;
     }
-    const point = () => Array.from({ length: 2 + Number(z) + Number(m) }, ordinate);
+    const point = () => {
+      const coordinates = Array.from({ length: 2 + Number(z) }, ordinate);
+      if (m) ordinate();
+      return coordinates;
+    };
     const type = types[id - 1];
     switch (type) {
       case "Point": return { type, coordinates: point() };
@@ -120,11 +126,21 @@ function readWkb(text: string): Geometry {
   return result;
 }
 
+// 只在同一行配对，换行用于分隔不同的导入项。
+const decimal = /^[+-]?(?:\d+\.?\d*|\.\d+)$/;
+function readCoordinate(text: string) {
+  if (!/^[+.\d-]/.test(text)) return null;
+  const parts = text.split(/[ \t]*(?:[,，/\\]|\\t)[ \t]*|[ \t]+/);
+  if (parts.length < 2 || parts.length > 3 || !parts.every(s => decimal.test(s))) return null;
+  return { type: "Point", coordinates: parts.map(Number) };
+}
+
 export function parseGisText(input: string) {
   const text = input.trim();
-  const format = text.startsWith("{") ? "GeoJSON" : /^(?:0|\\x)/i.test(text) ? "WKB" : "WKT";
-  const raw = format === "GeoJSON" ? JSON.parse(text) : format === "WKB" ? readWkb(text)
-    : readWkt(text.replace(/^SRID\s*=\s*4326\s*;\s*/i, ""));
+  const point = readCoordinate(text);
+  const format = point ? "经纬度" : text.startsWith("{") ? "GeoJSON" : /^(?:0|\\x)/i.test(text) ? "WKB" : "WKT";
+  const raw = point ?? (format === "GeoJSON" ? JSON.parse(text) : format === "WKB" ? readWkb(text)
+    : readWkt(text.replace(/^SRID\s*=\s*4326\s*;\s*/i, "")));
   const data: FeatureCollection = { type: "FeatureCollection", features: [] };
   const bounds: [[number, number], [number, number]] = [[Infinity, Infinity], [-Infinity, -Infinity]];
   const [sw, ne] = bounds;
@@ -147,10 +163,15 @@ export function parseGisText(input: string) {
     const last = ring[ring.length - 1];
     check(last.length === ring[0].length && last.every((v, i) => v === ring[0][i]));
   });
+  let maxPointHeight = 0;
+  function validatePoint(p: Position) {
+    position(p);
+    maxPointHeight = Math.max(maxPointHeight, p[2] ?? 0);
+  }
   function validate(g: Geometry) {
     switch (g.type) {
-      case "Point": return position(g.coordinates);
-      case "MultiPoint": return each(g.coordinates, position);
+      case "Point": return validatePoint(g.coordinates);
+      case "MultiPoint": return each(g.coordinates, validatePoint);
       case "LineString": return line(g.coordinates);
       case "MultiLineString": return each(g.coordinates, line);
       case "Polygon": return polygon(g.coordinates);
@@ -169,5 +190,86 @@ export function parseGisText(input: string) {
     validate(f.geometry);
     data.features.push({ type: "Feature", properties: f.properties ?? {}, geometry: f.geometry });
   }
-  return { format, data, bounds };
+  const single = data.features.length === 1 ? data.features[0].geometry : null;
+  return { format, data, bounds, maxPointHeight, height: single?.type === "Point" ? single.coordinates[2] : undefined };
+}
+
+// 按行读取剪贴板表格，允许引号内的逗号及 CSV 转义双引号。
+function cells(line: string, separator: string) {
+  const values: string[] = [];
+  let field = "";
+  let quoted = false;
+  let closed = false;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (quoted && c === '"' && line[i + 1] === '"') {
+      field += '"';
+      i++;
+    } else if (c === '"') {
+      check(quoted || (!closed && !field.trim()));
+      closed = quoted;
+      quoted = !quoted;
+    } else if (c === separator && !quoted) {
+      values.push(field.trim());
+      field = "";
+      closed = false;
+    } else {
+      check(!closed || !c.trim());
+      field += c;
+    }
+  }
+  check(!quoted);
+  values.push(field.trim());
+  return values;
+}
+
+export function parseCoordinateTable(input: string) {
+  const lines = input.split(/\r\n?|\n/).filter(line => line.trim());
+  const first = lines[0] ?? "";
+  const separator = first.includes("\t") ? "\t" : ",";
+  if (!first.includes(separator) || /^\s*[\[{]/.test(first)) return null;
+  const header = cells(first, separator);
+  const lng = header.findIndex(s => /^(经度|lng|lon|long|longitude|x)$/i.test(s));
+  const lat = header.findIndex(s => /^(纬度|lat|latitude|y)$/i.test(s));
+  const height = header.findIndex(s => /^(高度|高程|海拔|海拔高度|alt|altitude|height|elev|elevation|z)(?:\s*(?:m|米|[(（](?:m|米)[)）]))?$/i.test(s));
+  const hasHeader = lng >= 0 && lat >= 0;
+  if (!hasHeader && !(decimal.test(header[0]) && decimal.test(header[1]))) return null;
+  const rows = hasHeader ? lines.slice(1) : lines;
+  check(rows.length);
+  return rows.map(line => {
+    const row = cells(line, separator);
+    const x = row[hasHeader ? lng : 0];
+    const y = row[hasHeader ? lat : 1];
+    const z = row[hasHeader ? height : 2];
+    check(hasHeader ? row.length === header.length : row.length === 2 || row.length === 3);
+    check(decimal.test(x) && decimal.test(y) && (!z || decimal.test(z)));
+    return { text: line.trim(), ...parseGisText([x, y, z].filter(Boolean).join(" ")) };
+  });
+}
+
+export function parseGisBatch(input: string) {
+  const text = input.trim();
+  try {
+    // 优先保留跨行的 GeoJSON、WKT 和十六进制 WKB。
+    return [{ text, ...parseGisText(text) }];
+  } catch (error) {
+    const table = parseCoordinateTable(input);
+    if (table) return table;
+    const lines = text.split(/\r\n?|\n/).map(line => line.trim()).filter(Boolean);
+    if (lines.length < 2) throw error;
+    return lines.map(line => ({ text: line, ...parseGisText(line) }));
+  }
+}
+
+export type GisEntry = ReturnType<typeof parseGisBatch>[number] & { id: number; color: string };
+
+export function gisBounds(entries: Pick<GisEntry, "bounds">[]) {
+  const bounds: GisEntry["bounds"] = [[Infinity, Infinity], [-Infinity, -Infinity]];
+  for (const { bounds: [sw, ne] } of entries) {
+    for (const axis of [0, 1]) {
+      bounds[0][axis] = Math.min(bounds[0][axis], sw[axis]);
+      bounds[1][axis] = Math.max(bounds[1][axis], ne[axis]);
+    }
+  }
+  return bounds;
 }

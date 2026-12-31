@@ -12,16 +12,17 @@ export function coveredSpace(map: MapLibreMap) {
   };
 }
 
-export function flyToPoint(map: MapLibreMap, center: [number, number], zoom: number, duration = 1200) {
+export function flyToPoint(map: MapLibreMap, center: [number, number], zoom: number, duration = 1200, pitch?: number) {
   const { left, bottom } = coveredSpace(map);
-  map.flyTo({ center, zoom, duration, offset: [left / 2, -bottom / 2] });
+  map.flyTo({ center, zoom, duration, pitch, offset: [left / 2, -bottom / 2] });
 }
 
-export function fitMapBounds(map: MapLibreMap, bounds: [[number, number], [number, number]]) {
+export function fitMapBounds(map: MapLibreMap, bounds: [[number, number], [number, number]], pitch?: number, maxZoom = 14) {
   const { left, bottom } = coveredSpace(map);
   map.fitBounds(bounds, {
     padding: { top: 48, right: 48, left: left + 48, bottom: bottom + 48 },
-    maxZoom: 14,
+    maxZoom,
+    pitch,
     duration: 900,
   });
 }

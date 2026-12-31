@@ -676,12 +676,53 @@ html[data-ios-browser="true"] .map-container::after {
   transition: border-color var(--t-fast), background var(--t-fast);
 }
 
+.gis-altitudes {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
 .field.gis-text {
-  height: clamp(120px, 22dvh, 220px);
+  height: clamp(92px, 15dvh, 160px);
   padding: 9px 10px;
   font-family: var(--mono);
   line-height: 1.5;
   resize: vertical;
+}
+
+.gis-row {
+  display: flex;
+  align-items: center;
+  border-top: 1px solid var(--rule);
+}
+
+.gis-locate {
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 0;
+  color: var(--ink);
+  text-align: left;
+  font-size: 13px;
+}
+
+.gis-locate:hover { color: var(--accent); }
+.gis-locate > i { flex: none; width: 10px; height: 10px; border-radius: 50%; }
+.gis-locate > span { min-width: 0; }
+.gis-locate small {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font: 12px/1.6 var(--mono);
+  color: var(--ink-3);
 }
 
 .gis-text[aria-invalid="true"] {

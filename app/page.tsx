@@ -38,6 +38,7 @@ import { IconX } from "@/lib/icons";
 import { Toolbar, type MapViewControls } from "@/components/map/toolbar";
 import { ServicePanel } from "@/components/map/service-panel";
 import { GisPanel } from "@/components/map/gis-panel";
+import type { GisEntry } from "@/lib/map/gis-text";
 import { WeatherPanel } from "@/components/map/weather-panel";
 import { TyphoonPanel } from "@/components/map/typhoon-panel";
 import { NfzPanel } from "@/components/map/nfz-panel";
@@ -120,6 +121,7 @@ export default function HomePage() {
   const activePanel = overlay === "views" || overlay === "menu" ? null : overlay;
   /** 天地图服务面板的页签（受控：宫格里两个入口要落到不同页签） */
   const [serviceTab, setServiceTab] = useState<ServiceTab>("search");
+  const [gisEntries, setGisEntries] = useState<GisEntry[]>([]);
 
   const isMobile = useIsMobile();
 
@@ -225,7 +227,8 @@ export default function HomePage() {
         {!isMobile && <Toolbar {...controls} />}
 
         {/* 业务面板：骨架由 variant 决定（桌面卡片 / 移动抽屉） */}
-        <GisPanel open={activePanel === "gis"} variant={panelVariant} onClose={closePanel} />
+        <GisPanel open={activePanel === "gis"} variant={panelVariant} onClose={closePanel}
+          entries={gisEntries} onChange={setGisEntries} globe={mode === "globe"} />
         <ServicePanel
           open={activePanel === "services"}
           onClose={closePanel}
